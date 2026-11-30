@@ -396,6 +396,8 @@ async function init() {
     if (!onMergeProgress(p)) onProgress(p);
   });
   await listen('open-files', (e) => handleOpenFiles(e.payload));
+  // moteur vidéo remplacé par la bonne version en arrière-plan : il sert au prochain démarrage
+  await listen('ffmpeg-updated', () => toast('Moteur vidéo mis à jour : redémarre Remux pour utiliser ta carte graphique.', 'info', 15000));
   await setupDragDrop();
 
   setTimeout(checkForUpdate, 4000);

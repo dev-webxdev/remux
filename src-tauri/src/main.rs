@@ -266,6 +266,18 @@ fn main() {
             });
             let version = app.package_info().version.to_string();
             std::thread::spawn(move || update::fix_uninstall_entry(&version));
+            // Le FFmpeg du dossier de Remux n'est pas la version prévue (par ex. une 9.x qui refuse les cartes
+            // Nvidia GTX 10xx) : la bonne version est téléchargée en arrière-plan, puis on propose de redémarrer.
+            if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+                if ffdl::outdated(&dir) {
+                    let handle = app.handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        if ffdl::install(&dir, |_, _| {}).await.is_ok() {
+                            let _ = handle.emit("ffmpeg-updated", ffdl::VERSION);
+                        }
+                    });
+                }
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
