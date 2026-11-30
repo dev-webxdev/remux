@@ -3,6 +3,8 @@ node_modules/
 dist/
 src-tauri/target/
 src-tauri/gen/
+installer/src-tauri/target/
+installer/src-tauri/gen/
 
 # réglage local (dossier de compilation court, propre à ce PC)
 src-tauri/.cargo/

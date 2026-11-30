@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Installer Remux</title>
+<style>
+  /* même style que l'appli : blanc, bordures fines, boutons noirs, dégradé pêche → rose → violet */
+  :root {
+    --bg: #fff; --line: #EDEDEF; --text: #0F0F12; --muted: #5E5E66; --faint: #8A8A93; --primary: #111113;
+    --track: #F0EFEE; --ok: #16A34A; --err: #E11D48;
+    --grad: linear-gradient(90deg, #FDBA8C, #F472B6, #A78BFA);
+    --grad-text: linear-gradient(90deg, #F59E7A, #F472B6, #A78BFA);
+    font-family: "Inter", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: var(--bg); overflow: hidden; user-select: none; }
+  .blob { position: fixed; border-radius: 50%; filter: blur(60px); opacity: .55; pointer-events: none; }
+  .b1 { width: 320px; height: 320px; left: -120px; top: -140px; background: #FDD3B8; }
+  .b2 { width: 300px; height: 300px; right: -130px; top: -90px; background: #F9C6DA; }
+  .b3 { width: 340px; height: 340px; left: 60px; bottom: -230px; background: #DCCFFB; }
+  .bar { position: relative; z-index: 2; height: 42px; display: flex; justify-content: flex-end; align-items: center; padding: 0 6px; }
+  .bar button { width: 38px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--faint); cursor: pointer; display: grid; place-items: center; }
+  .bar button svg { width: 12px; height: 12px; }
+  .bar button:hover { background: rgba(15,15,18,.06); color: var(--text); }
+  .bar button.x:hover { background: var(--err); color: #fff; }
+  .bar button:disabled { opacity: .3; pointer-events: none; }
+  main { position: relative; z-index: 1; height: calc(100% - 42px); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 40px 40px; text-align: center; }
+  .logo { position: relative; width: 96px; height: 96px; margin-bottom: 22px; filter: drop-shadow(0 14px 30px rgba(244,114,182,.35)); }
+  .logo svg.t { width: 100%; height: 100%; }
+  .logo .inf { stroke-dasharray: 100; stroke-dashoffset: 0; }
+  .logo.spin .inf { animation: draw 1.6s ease-in-out infinite; }
+  @keyframes draw { 0% { stroke-dashoffset: 100; } 60% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -100; } }
+  .badge { position: absolute; right: -6px; bottom: -4px; width: 34px; height: 34px; border-radius: 50%; display: none; place-items: center; border: 3px solid #fff; }
+  .logo.done .badge { display: grid; background: var(--ok); }
+  .logo.err .badge { display: grid; background: var(--err); }
+  .badge svg { width: 17px; height: 17px; }
+  .eyebrow { font-size: 11px; letter-spacing: .2em; font-weight: 600; background: var(--grad-text); -webkit-background-clip: text; color: transparent; margin-bottom: 8px; }
+  h1 { font-size: 32px; font-weight: 700; letter-spacing: -.035em; line-height: 1.1; margin-bottom: 10px; }
+  h1 .g { background: var(--grad-text); -webkit-background-clip: text; color: transparent; }
+  p.sub { color: var(--muted); font-size: 14px; line-height: 1.6; max-width: 340px; }
+  .chips { display: flex; gap: 8px; margin: 22px 0 28px; flex-wrap: wrap; justify-content: center; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 500; color: var(--text);
+    background: rgba(255,255,255,.8); border: 1px solid var(--line); }
+  .chip svg { width: 13px; height: 13px; color: var(--ok); }
+  .cta { border: 0; border-radius: 999px; padding: 13px 34px; font: inherit; font-size: 15px; font-weight: 600; color: #fff; cursor: pointer;
+    background: var(--primary); display: inline-flex; align-items: center; gap: 8px; transition: background .15s, transform .1s; }
+  .cta:hover { background: #2A2A2E; }
+  .cta:active { transform: scale(.98); }
+  .cta.ghost { background: #fff; color: var(--text); border: 1px solid #E2E2E6; }
+  .cta.ghost:hover { background: #F6F5F3; }
+  .cta.danger { background: var(--err); }
+  .cta.danger:hover { background: #BE123C; }
+  .meta { margin-top: 14px; font-size: 12px; color: var(--faint); }
+  .progress { width: 300px; height: 8px; border-radius: 99px; background: var(--track); overflow: hidden; margin: 26px 0 10px; }
+  .progress i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--grad); transition: width .25s linear; }
+  .pct { font-size: 12.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .note { margin-top: 14px; font-size: 12px; color: var(--faint); }
+  .err-msg { margin: 16px 0 22px; font-size: 13px; color: #9F1239; background: #FFF1F2; border: 1px solid #FECDD3; padding: 10px 14px; border-radius: 12px; max-width: 340px; }
+  .screen { display: none; flex-direction: column; align-items: center; animation: in .35s cubic-bezier(.2,.8,.2,1); }
+  .screen.on { display: flex; }
+  @keyframes in { from { opacity: 0; transform: translateY(8px); } }
+  .keep { display: flex; gap: 12px; align-items: flex-start; text-align: left; margin: 22px 0 24px; max-width: 350px; padding: 14px 16px; border-radius: 14px;
+    background: #fff; border: 1px solid var(--line); cursor: pointer; font-size: 13.5px; line-height: 1.45; font-weight: 500; }
+  .keep:hover { border-color: #DCDCE0; }
+  .keep input { accent-color: var(--primary); width: 16px; height: 16px; margin-top: 2px; flex: none; }
+  .keep small { display: block; color: var(--faint); font-size: 12px; font-weight: 400; margin-top: 2px; }
+  .acts { display: flex; gap: 10px; }
+</style>
+</head>
+<body>
+  <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+  <div class="bar" data-tauri-drag-region>
+    <button id="min" data-i="minimize"><svg viewBox="0 0 12 12"><path d="M1 6h10" stroke="currentColor" stroke-width="1.3"/></svg></button>
+    <button id="close" class="x" data-i="close"><svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9" stroke="currentColor" stroke-width="1.3"/></svg></button>
+  </div>
+  <main data-tauri-drag-region>
+    <div class="logo" id="logo">
+      <svg class="t" viewBox="0 0 104 104" aria-hidden="true">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFB38A"/><stop offset=".5" stop-color="#F9A8C9"/><stop offset="1" stop-color="#B79CF5"/></linearGradient></defs>
+        <rect width="104" height="104" rx="24" fill="url(#g)"/>
+        <path class="inf" pathLength="100" d="M27 52 C27 33 46 33 52 52 C58 71 77 71 77 52 C77 33 58 33 52 52 C46 71 27 71 27 52 Z" fill="none" stroke="#fff" stroke-width="9" stroke-linejoin="round"/>
+      </svg>
+      <span class="badge" id="badge"></span>
+    </div>
+
+    <section class="screen on" id="s-welcome">
+      <div class="eyebrow" data-i="eyebrow"></div>
+      <h1>Remux</h1>
+      <p class="sub" data-i="tagline"></p>
+      <div class="chips">
+        <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span data-i="c1"></span></span>
+        <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span data-i="c2"></span></span>
+        <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span data-i="c3"></span></span>
+      </div>
+      <button class="cta" id="go"><span data-i="install"></span><span aria-hidden="true">→</span></button>
+      <div class="meta" id="meta">&nbsp;</div>
+    </section>
+
+    <section class="screen" id="s-install">
+      <h1 id="inst-title" data-i="installing"></h1>
+      <p class="sub" data-i="seconds"></p>
+      <div class="progress"><i id="bar"></i></div>
+      <div class="pct" id="pct">0 %</div>
+    </section>
+
+    <section class="screen" id="s-done">
+      <h1><span data-i="ready"></span> <span class="g" data-i="ready2"></span></h1>
+      <p class="sub" style="margin-bottom:26px" data-i="readyText"></p>
+      <button class="cta" id="open"><span data-i="open"></span><span aria-hidden="true">→</span></button>
+      <div class="note" data-i="shortcut"></div>
+    </section>
+
+    <section class="screen" id="s-uninstall">
+      <h1 data-i="unTitle"></h1>
+      <p class="sub" data-i="unText"></p>
+      <label class="keep"><input type="checkbox" id="wipe" /><span><span data-i="wipe"></span><small data-i="wipeHint"></small></span></label>
+      <div class="acts"><button class="cta ghost" id="un-cancel" data-i="cancel"></button><button class="cta danger" id="un-go" data-i="unGo"></button></div>
+    </section>
+
+    <section class="screen" id="s-undone">
+      <h1 data-i="unDone"></h1>
+      <p class="sub" style="margin-bottom:26px" data-i="unDoneText"></p>
+      <button class="cta" id="un-close" data-i="closeBtn"></button>
+    </section>
+
+    <section class="screen" id="s-error">
+      <h1 data-i="oops"></h1>
+      <div class="err-msg" id="err"></div>
+      <button class="cta" id="retry" data-i="retry"></button>
+    </section>
+  </main>
+
+<script>
+  // textes en français ou en anglais selon la langue de Windows
+  const FR = (navigator.language || "fr").toLowerCase().startsWith("fr");
+  const TXT = FR ? {
+    minimize: "Réduire", close: "Fermer", eyebrow: "CONVERTISSEUR VIDÉO",
+    tagline: "Convertis tes vidéos à la vitesse de l'éclair. AVI, MP4, MKV, MOV, GIF, MP3…",
+    c1: "Gratuit", c2: "Sans pub ni filigrane", c3: "100 % local", install: "Installer", update: "Mettre à jour",
+    installing: "Installation…", updating: "Mise à jour…", seconds: "Ça ne prend que quelques secondes.",
+    ready: "C'est", ready2: "prêt.", readyText: "Remux est installé. Glisse ta première vidéo, c'est déjà converti.",
+    open: "Ouvrir Remux", shortcut: "Raccourci ajouté au menu Démarrer", oops: "Oups", retry: "Réessayer",
+    version: "Version", mb: "Mo", willClose: "Remux sera fermé",
+    unTitle: "Désinstaller Remux", unText: "L'appli est retirée de ce PC, avec son menu du clic droit. Tes vidéos ne sont jamais touchées.",
+    wipe: "Supprimer aussi mes réglages", wipeHint: "Format, préréglage, dossier de sortie, historique. Laisse décoché pour tout retrouver si tu réinstalles.",
+    cancel: "Annuler", closeBtn: "Fermer", unGo: "Désinstaller", uninstalling: "Désinstallation…", unDone: "C'est fait", unDoneText: "Remux a été désinstallé. À bientôt !",
+  } : {
+    minimize: "Minimize", close: "Close", eyebrow: "VIDEO CONVERTER",
+    tagline: "Convert your videos at lightning speed. AVI, MP4, MKV, MOV, GIF, MP3…",
+    c1: "Free", c2: "No ads, no watermark", c3: "100% local", install: "Install", update: "Update",
+    installing: "Installing…", updating: "Updating…", seconds: "It only takes a few seconds.",
+    ready: "All", ready2: "set.", readyText: "Remux is installed. Drop your first video: it's already converted.",
+    open: "Open Remux", shortcut: "Shortcut added to the Start menu", oops: "Oops", retry: "Try again",
+    version: "Version", mb: "MB", willClose: "Remux will be closed",
+    unTitle: "Uninstall Remux", unText: "The app is removed from this PC, along with its right-click menu. Your videos are never touched.",
+    wipe: "Also delete my settings", wipeHint: "Format, preset, output folder, history. Leave unticked to get everything back if you reinstall.",
+    cancel: "Cancel", closeBtn: "Close", unGo: "Uninstall", uninstalling: "Uninstalling…", unDone: "Done", unDoneText: "Remux has been uninstalled. See you soon!",
+  };
+  document.documentElement.lang = FR ? "fr" : "en";
+  document.title = FR ? "Installer Remux" : "Install Remux";
+  document.querySelectorAll("[data-i]").forEach((el) => {
+    const k = el.dataset.i;
+    if (k === "minimize" || k === "close") el.title = TXT[k]; else el.textContent = TXT[k];
+  });
+
+  // hors de l'appli (aperçu dans un navigateur) : faux moteur de démonstration
+  const T = window.__TAURI__ ?? {
+    core: { invoke: (cmd) => cmd === "info" ? Promise.resolve({ version: "1.0.0", installed: false, sizeMb: 1.5, running: false, mode: location.search.includes("uninstall") ? "uninstall" : "install" })
+      : cmd === "uninstall" ? new Promise((r) => setTimeout(r, 2500))
+      : cmd === "install" ? new Promise((r) => setTimeout(r, 3500)) : Promise.resolve() },
+    window: { getCurrentWindow: () => ({ minimize() {}, close() {} }) },
+  };
+  const { invoke } = T.core;
+  const win = T.window.getCurrentWindow();
+  const $ = (id) => document.getElementById(id);
+  const show = (id) => document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("on", s.id === id));
+  const ICON_OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const ICON_ERR = '<svg viewBox="0 0 24 24"><path d="M12 6v8M12 18h.01" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>';
+  let busy = false;
+
+  $("min").onclick = () => win.minimize();
+  $("close").onclick = () => { if (!busy) win.close(); };
+
+  invoke("info").then((i) => {
+    if (i.mode === "uninstall") { document.title = TXT.unTitle; show("s-uninstall"); return; }
+    if (i.installed) { document.querySelector('#go [data-i="install"]').textContent = TXT.update; $("inst-title").textContent = TXT.updating; }
+    $("meta").textContent = `${TXT.version} ${i.version} · ${i.sizeMb} ${TXT.mb}` + (i.running ? ` · ${TXT.willClose}` : "");
+  });
+
+  function progress(speed) {
+    let p = 0;
+    return setInterval(() => { p += (92 - p) * speed; $("bar").style.width = p + "%"; $("pct").textContent = Math.round(p) + " %"; }, 120);
+  }
+  function finish() { $("bar").style.width = "100%"; $("pct").textContent = "100 %"; return new Promise((r) => setTimeout(r, 450)); }
+  function fail(e) {
+    $("logo").className = "logo err"; $("badge").innerHTML = ICON_ERR;
+    $("err").textContent = String(e); show("s-error");
+  }
+
+  async function run() {
+    busy = true; $("close").disabled = true;
+    show("s-install"); $("logo").className = "logo spin";
+    const tick = progress(0.08);
+    try {
+      await invoke("install");
+      clearInterval(tick); await finish();
+      $("logo").className = "logo done"; $("badge").innerHTML = ICON_OK;
+      show("s-done");
+    } catch (e) { clearInterval(tick); fail(e); }
+    finally { busy = false; $("close").disabled = false; }
+  }
+
+  $("go").onclick = run;
+  $("un-cancel").onclick = () => win.close();
+  $("un-close").onclick = () => win.close();
+  $("un-go").onclick = async () => {
+    busy = true; $("close").disabled = true;
+    $("inst-title").textContent = TXT.uninstalling;
+    show("s-install"); $("logo").className = "logo spin";
+    const tick = progress(0.1);
+    try {
+      await invoke("uninstall", { deleteData: $("wipe").checked });
+      clearInterval(tick); await finish();
+      $("logo").className = "logo done"; $("badge").innerHTML = ICON_OK;
+      show("s-undone");
+    } catch (e) { clearInterval(tick); $("retry").style.display = "none"; fail(e); }
+    finally { busy = false; $("close").disabled = false; }
+  };
+  $("retry").onclick = () => { $("logo").className = "logo"; $("badge").innerHTML = ""; run(); };
+  $("open").onclick = async () => {
+    try { await invoke("launch"); win.close(); } catch (e) { fail(e); }
+  };
+</script>
+</body>
+</html>

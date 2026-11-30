@@ -1,0 +1,20 @@
+[package]
+name = "remux-installer"
+version = "1.0.0"
+description = "Installateur de Remux"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# custom-protocol : l'interface (dossier ui) est intégrée à l'exécutable
+tauri = { version = "2", features = ["custom-protocol"] }
+serde = { version = "1", features = ["derive"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

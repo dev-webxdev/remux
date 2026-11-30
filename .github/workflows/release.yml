@@ -48,17 +48,24 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
+          workspaces: |
+            src-tauri -> target
+            installer/src-tauri -> ../../src-tauri/target
       - name: Dépendances
         run: npm ci
-      - name: Compiler l'application et l'installateur
+      - name: Compiler l'application
         run: npx tauri build
-      - name: Rassembler les fichiers
+      - name: Compiler l'installateur au style de Remux (il contient l'installateur classique et sert aussi à désinstaller)
         shell: pwsh
         run: |
           $v = "${{ needs.prep.outputs.tag }}".TrimStart("v")
+          $env:REMUX_SETUP = (Resolve-Path "src-tauri/target/release/bundle/nsis/Remux_${v}_x64-setup.exe").Path
+          $env:REMUX_VERSION = $v
+          $env:CARGO_TARGET_DIR = (Resolve-Path "src-tauri/target").Path
+          cargo test --release --manifest-path installer/src-tauri/Cargo.toml
+          cargo build --release --manifest-path installer/src-tauri/Cargo.toml
           New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item "src-tauri/target/release/bundle/nsis/Remux_${v}_x64-setup.exe" "out/Remux-Installer_$v.exe"
+          Copy-Item src-tauri/target/release/remux-installer.exe "out/Remux-Installer_$v.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: release

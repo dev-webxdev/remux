@@ -34,7 +34,7 @@ try {
     git add -A
     git commit -q -m "Version $new" -m $Notes
     git tag -a "v$new" -m $Notes
-    git -c credential.helper= -c "credential.helper=!'$($gh -replace '\','/')' auth git-credential" push -q origin HEAD --follow-tags
+    git -c credential.helper= -c "credential.helper=!'$($gh -replace '\\','/')' auth git-credential" push -q origin HEAD --follow-tags
     if ($LASTEXITCODE -ne 0) { throw "Envoi sur GitHub échoué" }
 } finally { Pop-Location }
 
