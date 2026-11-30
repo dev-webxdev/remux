@@ -77,7 +77,7 @@ Coupe rapide sans réencodage ou coupe à l'image près, recadrage en 9:16 pour 
 
 ## 📥 Installation
 
-1. **Télécharge** `Remux-Installer_x.y.z.exe` dans la [dernière version](https://github.com/dev-webxdev/remux/releases/latest) (1,5 Mo).
+1. **Télécharge** [`Remux-Installer.exe`](https://github.com/dev-webxdev/remux/releases/latest/download/Remux-Installer.exe) (8 Mo).
 2. **Lance-le.** Pas besoin de droits administrateur. Si Windows affiche *« Windows a protégé votre ordinateur »*, clique sur **Informations complémentaires** → **Exécuter quand même**. <br><sub>Ce message apparaît parce que l'application est nouvelle et pas encore signée numériquement. Ce n'est pas le signe d'un problème.</sub>
 3. **C'est tout.** Remux utilise **FFmpeg** : s'il n'est pas encore sur ton PC, l'accueil l'installe en un clic.
 

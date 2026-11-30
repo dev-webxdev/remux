@@ -89,7 +89,7 @@ jobs:
           cargo test --release --manifest-path installer/src-tauri/Cargo.toml
           cargo build --release --manifest-path installer/src-tauri/Cargo.toml
           New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item src-tauri/target/release/remux-installer.exe "out/Remux-Installer_$v.exe"
+          Copy-Item src-tauri/target/release/remux-installer.exe "out/Remux-Installer.exe"
           Copy-Item "src-tauri/target/release/bundle/nsis/Remux_${v}_x64-setup.exe" out/
           Copy-Item "src-tauri/target/release/bundle/nsis/Remux_${v}_x64-setup.exe.sig" out/
           Copy-Item src-tauri/target/release/remux.exe out/
@@ -122,7 +122,7 @@ jobs:
           $notes = ((git for-each-ref "refs/tags/$tag" --format="%(contents)") -join "`n").Trim()
           if (-not $notes) { $notes = "Améliorations et corrections" }
           Set-Location out
-          $inst = "Remux-Installer_$v.exe"
+          $inst = "Remux-Installer.exe"
           $head = "### ⬇️ Télécharger : [$inst](https://github.com/$repo/releases/download/$tag/$inst)"
           [IO.File]::WriteAllText("$PWD/notes.md", "$head`n`n$notes", (New-Object Text.UTF8Encoding $false))
           gh release create $tag $inst --repo $repo --title "Remux $v" --notes-file notes.md --latest

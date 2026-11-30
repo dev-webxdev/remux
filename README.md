@@ -79,7 +79,7 @@ Fast cut without re-encoding or frame-accurate cut, crop to 9:16 for TikTok / Re
 
 ## 📥 Installation
 
-1. **Download** `Remux-Installer_x.y.z.exe` from the [latest release](https://github.com/dev-webxdev/remux/releases/latest) (1.5 MB).
+1. **Download** [`Remux-Installer.exe`](https://github.com/dev-webxdev/remux/releases/latest/download/Remux-Installer.exe) (8 MB).
 2. **Run it.** No admin rights needed. If Windows shows *“Windows protected your PC”*, click **More info** → **Run anyway**. <br><sub>This warning appears because the app is new and not yet digitally signed. It is not a sign of a problem.</sub>
 3. **That's it.** Remux uses **FFmpeg**: if it's not on your PC yet, the home screen installs it in one click.
 
