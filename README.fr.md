@@ -7,7 +7,7 @@
 **Convertis tes vidéos. À la vitesse de l'éclair.**<br>
 AVI, MP4, MKV, MOV, WebM, GIF, MP3… Gratuit, pour Windows.
 
-[![Dernière version](https://img.shields.io/github/v/release/dev-webxdev/remux?style=for-the-badge&color=A78BFA&label=version)](https://github.com/dev-webxdev/remux/releases/latest)
+[![Dernière version](https://img.shields.io/github/v/release/dev-webxdev/remux?display_name=release&style=for-the-badge&color=A78BFA&label=version)](https://github.com/dev-webxdev/remux/releases/latest)
 [![Téléchargements](https://img.shields.io/github/downloads/dev-webxdev/remux/total?style=for-the-badge&color=2a2a2a&label=t%C3%A9l%C3%A9chargements)](https://github.com/dev-webxdev/remux/releases)
 [![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-2a2a2a?style=for-the-badge)](#-installation)
 [![Gratuit](https://img.shields.io/badge/prix-gratuit-F472B6?style=for-the-badge)](#-faq)
