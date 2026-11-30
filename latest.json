@@ -1,0 +1,11 @@
+{
+  "version": "1.0.0",
+  "notes": "**Première version officielle de Remux** : le convertisseur vidéo ultra rapide pour Windows, gratuit, sans pub ni filigrane, 100 % local.\n\n- **Remux instantané** : quand le format le permet, la vidéo est copiée sans réencodage, un film entier en quelques secondes, sans perte.\n- **Carte graphique** Nvidia, AMD et Intel détectée automatiquement : la vidéo est lue et encodée directement sur la carte. Une carte trop ancienne (par ex. GeForce GTX 10xx) affiche « Non prise en charge » et la conversion se fait par le processeur.\n- **Préréglages simples** : Compatible tout appareil, Petit fichier, Qualité max, WhatsApp / Discord (taille limite).\n- **Couper / rogner, fusionner, clic droit dans l'Explorateur** (proposé à l'installation).\n- **WebM** : le son 5.1 des Blu-ray est accepté.\n- **FFmpeg 9.1 installé tout seul** par l'installateur, vérifié par son empreinte.\n- **Reprise automatique** des conversions si Remux est fermé par erreur.\n- **Mises à jour automatiques** : Remux télécharge les nouvelles versions, vérifie leur signature et propose de redémarrer.",
+  "pub_date": "2026-11-30T19:09:03Z",
+  "platforms": {
+    "windows-x86_64": {
+      "url": "https://raw.githubusercontent.com/dev-webxdev/remux/mises-a-jour/Remux_1.0.0_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUWkVkNzZrVmdZQUZ5Yy9lZUl5T0Fsd2FUK3dhUk1NenZlcU9YWGFqWks0VTdBWnhzUWgrVFZHYTZLcDNOQ3QzdXlaMjdkM1ZIcEdvS3ZTRFN0NXpQcWExdVJjTXhya3c4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDY1NjI3CWZpbGU6UmVtdXhfMS4wLjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjEuMC4wCmM2ZG50THhrOGVGRFoxaEZJdWpUSVV0ekp3QTBKODcwRmdqazFPeU1mZWtmd3JlWWN2SFhIUVlSTlJycGdlRmZ1S1FXa0R1c2JGK0lWYWpBeG1uTENnPT0K"
+    }
+  }
+}
