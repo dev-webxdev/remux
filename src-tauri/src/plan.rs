@@ -304,9 +304,13 @@ pub fn build(info: &MediaInfo, o: &JobOptions, enc: &Encoders, taken: &dyn Fn(&P
         s("-progress"), s("pipe:1"), s("-nostats"),
     ];
 
-    let input_args = |args: &mut Vec<String>, hw: bool| {
-        if hw {
-            args.extend([s("-hwaccel"), s("auto")]);
+    // hw : 0 = lecture par le processeur, 1 = carte graphique (automatique),
+    // 2 = tout sur la carte graphique, sans copie en mémoire (D3D11 → AMF/NVENC, seulement sans filtre)
+    let input_args = |args: &mut Vec<String>, hw: u8| {
+        match hw {
+            2 => args.extend([s("-hwaccel"), s("d3d11va"), s("-hwaccel_output_format"), s("d3d11")]),
+            1 => args.extend([s("-hwaccel"), s("auto")]),
+            _ => {}
         }
         if start > 0.0 {
             args.extend([s("-ss"), format!("{start:.3}")]);
@@ -320,7 +324,7 @@ pub fn build(info: &MediaInfo, o: &JobOptions, enc: &Encoders, taken: &dyn Fn(&P
     // ----- Formats audio -----
     if matches!(fmt.as_str(), "mp3" | "wav" | "m4a" | "flac") {
         let a = info.audio.as_ref().ok_or("Ce fichier ne contient pas de son.")?;
-        input_args(&mut args, false);
+        input_args(&mut args, 0);
         args.extend([s("-map"), format!("0:{}", a.index), s("-vn"), s("-sn"), s("-dn"), s("-map_metadata"), s("0")]);
         let copy = match fmt.as_str() {
             "mp3" => a.codec == "mp3",
@@ -370,7 +374,7 @@ pub fn build(info: &MediaInfo, o: &JobOptions, enc: &Encoders, taken: &dyn Fn(&P
         let v = info.video.as_ref().ok_or("Ce fichier ne contient pas d'image.")?;
         let (w, fps) = match preset { "max" => (720, 20), "small" => (360, 10), "share" => (360, 12), _ => (480, 15) };
         let w = w.min(v.width.max(2));
-        input_args(&mut args, false);
+        input_args(&mut args, 0);
         let mut vf = format!("[0:{}]", v.index);
         if let Some(c) = &o.crop {
             vf.push_str(&format!("crop={}:{}:{}:{},", c.w & !1, c.h & !1, c.x, c.y));
@@ -442,7 +446,21 @@ pub fn build(info: &MediaInfo, o: &JobOptions, enc: &Encoders, taken: &dyn Fn(&P
 
     let mut method = if video_copy { if audio_copy { Method::Remux } else { Method::Audio } } else if gpu.is_some() { Method::Gpu } else { Method::Cpu };
 
-    input_args(&mut args, method == Method::Gpu && o.crop.is_none());
+    let hw = if method != Method::Gpu || o.crop.is_some() {
+        0
+    } else if !share
+        && gpu.is_some_and(|g| g.ends_with("_amf") || g.ends_with("_nvenc"))
+        // seulement une vidéo 8 bits que la carte graphique sait lire : les images restent sur la carte
+        // jusqu'à l'encodeur (pas de conversion de couleurs possible en chemin)
+        && info.video.as_ref().is_some_and(|v| {
+            v.pix_fmt == "yuv420p" && matches!(v.codec.as_str(), "h264" | "hevc" | "vp9" | "av1" | "mpeg2video")
+        })
+    {
+        2
+    } else {
+        1
+    };
+    input_args(&mut args, hw);
     args.extend([s("-map_metadata"), s("0")]);
 
     // Vidéo
@@ -492,6 +510,16 @@ pub fn build(info: &MediaInfo, o: &JobOptions, enc: &Encoders, taken: &dyn Fn(&P
                 args.extend([s("-vf"), filters.join(",")]);
             }
             let (enc_args, speed) = video_encoder(target, gpu, kbps, share, preset, &fmt);
+            // images restées sur la carte graphique : déjà au bon format, pas de conversion de couleurs
+            let enc_args: Vec<String> = if hw == 2 {
+                let mut e = enc_args;
+                if let Some(i) = e.iter().position(|a| a == "-pix_fmt") {
+                    e.drain(i..i + 2);
+                }
+                e
+            } else {
+                enc_args
+            };
             args.extend(enc_args);
             let px = (w as f64 * h as f64 * v.fps.clamp(10.0, 120.0)) / (1920.0 * 1080.0 * 30.0);
             est_speed = (speed / px.max(0.05)).min(80.0);

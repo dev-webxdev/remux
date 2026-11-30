@@ -407,6 +407,23 @@ async fn start_job_inner(
         }
     };
 
+    // 0. La lecture « tout sur la carte graphique » a échoué (vidéo 10 bits, format non pris en charge…) ?
+    //    Même encodage, avec la lecture automatique (la carte graphique choisit, sinon le processeur).
+    if failed(&res) && plan.args.iter().any(|a| a == "-hwaccel_output_format") {
+        let _ = std::fs::remove_file(&plan.out_path);
+        if let Some(i) = plan.args.iter().position(|a| a == "-hwaccel") {
+            plan.args.splice(i..i + 4, ["-hwaccel".to_string(), "auto".to_string()]);
+        }
+        res = match acquire(jobs.slots(plan.method), cancel).await {
+            Some(p) => {
+                let r = run_ffmpeg(app, jobs, id, &plan.args, plan.out_duration, cancel).await;
+                drop(p);
+                r
+            }
+            None => Err("cancelled".into()),
+        };
+    }
+
     // 1. L'encodeur AAC de Windows a refusé (débit ou nombre de canaux) ? Même méthode, avec l'AAC de FFmpeg.
     let mut aac_fallback = false;
     if failed(&res) && plan.args.iter().any(|a| a == "aac_mf") {
