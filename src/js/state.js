@@ -17,6 +17,7 @@ const DEFAULT_SETTINGS = {
   keepSubs: true,
   overwrite: false,
   cpuOnly: false,
+  usageStats: true,
   outDir: null,
 };
 
@@ -26,7 +27,7 @@ function sanitize(raw) {
   if (FORMATS.includes(raw.format)) s.format = raw.format;
   if (PRESETS.includes(raw.preset)) s.preset = raw.preset;
   if (LIMITS.includes(raw.limitMb)) s.limitMb = raw.limitMb;
-  for (const k of ['keepSubs', 'overwrite', 'cpuOnly']) if (typeof raw[k] === 'boolean') s[k] = raw[k];
+  for (const k of ['keepSubs', 'overwrite', 'cpuOnly', 'usageStats']) if (typeof raw[k] === 'boolean') s[k] = raw[k];
   if (typeof raw.outDir === 'string' && raw.outDir.trim()) s.outDir = raw.outDir;
   return s;
 }

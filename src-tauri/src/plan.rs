@@ -340,7 +340,7 @@ pub fn build(info: &MediaInfo, o: &JobOptions, enc: &Encoders, taken: &dyn Fn(&P
                 }
                 "m4a" => {
                     let b = match preset { "max" => 256.0, "small" => 128.0, _ => 192.0 };
-                    args.extend([s("-c:a"), s("aac"), s("-b:a"), kb(b)]);
+                    args.extend([s("-c:a"), s(enc.aac()), s("-b:a"), kb(b)]);
                     (format!("AAC · {} kb/s", b as i64), b)
                 }
                 "flac" => {
@@ -530,7 +530,7 @@ pub fn build(info: &MediaInfo, o: &JobOptions, enc: &Encoders, taken: &dyn Fn(&P
                     alabel = "Opus";
                 }
                 _ => {
-                    args.extend([s("-c:a"), s("aac"), s("-b:a"), kb(b)]);
+                    args.extend([s("-c:a"), s(enc.aac()), s("-b:a"), kb(b)]);
                     alabel = "AAC";
                 }
             }

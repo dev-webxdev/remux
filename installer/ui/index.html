@@ -67,6 +67,9 @@
   .keep input { accent-color: var(--primary); width: 16px; height: 16px; margin-top: 2px; flex: none; }
   .keep small { display: block; color: var(--faint); font-size: 12px; font-weight: 400; margin-top: 2px; }
   .acts { display: flex; gap: 10px; }
+  .opt { display: flex; gap: 10px; align-items: flex-start; text-align: left; margin: -8px 0 22px; max-width: 340px; cursor: pointer; font-size: 13px; font-weight: 500; line-height: 1.4; }
+  .opt input { accent-color: var(--primary); width: 16px; height: 16px; margin-top: 1px; flex: none; }
+  .opt small { display: block; color: var(--faint); font-size: 11.5px; font-weight: 400; }
 </style>
 </head>
 <body>
@@ -94,6 +97,7 @@
         <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span data-i="c2"></span></span>
         <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span data-i="c3"></span></span>
       </div>
+      <label class="opt" id="opt-menu"><input type="checkbox" id="menu" checked /><span><span data-i="menuOpt"></span><small data-i="menuHint"></small></span></label>
       <button class="cta" id="go"><span data-i="install"></span><span aria-hidden="true">→</span></button>
       <div class="meta" id="meta">&nbsp;</div>
     </section>
@@ -141,7 +145,8 @@
     c1: "Gratuit", c2: "Sans pub ni filigrane", c3: "100 % local", install: "Installer", update: "Mettre à jour",
     installing: "Installation…", updating: "Mise à jour…", seconds: "Ça ne prend que quelques secondes.",
     ready: "C'est", ready2: "prêt.", readyText: "Remux est installé. Glisse ta première vidéo, c'est déjà converti.",
-    open: "Ouvrir Remux", shortcut: "Raccourci ajouté au menu Démarrer", oops: "Oups", retry: "Réessayer",
+    open: "Ouvrir Remux", shortcut: "Raccourci ajouté au menu Démarrer", shortcutMenu: "Ajouté au menu Démarrer et au clic droit de l’Explorateur",
+    menuOpt: "Ajouter Remux au clic droit de l’Explorateur", menuHint: "Convertir une vidéo sans ouvrir l’appli. Désactivable dans les Réglages.", oops: "Oups", retry: "Réessayer",
     version: "Version", mb: "Mo", willClose: "Remux sera fermé",
     unTitle: "Désinstaller Remux", unText: "L'appli est retirée de ce PC, avec son menu du clic droit. Tes vidéos ne sont jamais touchées.",
     wipe: "Supprimer aussi mes réglages", wipeHint: "Format, préréglage, dossier de sortie, historique. Laisse décoché pour tout retrouver si tu réinstalles.",
@@ -152,7 +157,8 @@
     c1: "Free", c2: "No ads, no watermark", c3: "100% local", install: "Install", update: "Update",
     installing: "Installing…", updating: "Updating…", seconds: "It only takes a few seconds.",
     ready: "All", ready2: "set.", readyText: "Remux is installed. Drop your first video: it's already converted.",
-    open: "Open Remux", shortcut: "Shortcut added to the Start menu", oops: "Oops", retry: "Try again",
+    open: "Open Remux", shortcut: "Shortcut added to the Start menu", shortcutMenu: "Added to the Start menu and the File Explorer right-click menu",
+    menuOpt: "Add Remux to the File Explorer right-click menu", menuHint: "Convert a video without opening the app. Can be turned off in Settings.", oops: "Oops", retry: "Try again",
     version: "Version", mb: "MB", willClose: "Remux will be closed",
     unTitle: "Uninstall Remux", unText: "The app is removed from this PC, along with its right-click menu. Your videos are never touched.",
     wipe: "Also delete my settings", wipeHint: "Format, preset, output folder, history. Leave unticked to get everything back if you reinstall.",
@@ -185,7 +191,8 @@
 
   invoke("info").then((i) => {
     if (i.mode === "uninstall") { document.title = TXT.unTitle; show("s-uninstall"); return; }
-    if (i.installed) { document.querySelector('#go [data-i="install"]').textContent = TXT.update; $("inst-title").textContent = TXT.updating; }
+    // mise à jour : le choix du clic droit a déjà été fait (Réglages de Remux), on n'y touche pas
+    if (i.installed) { document.querySelector('#go [data-i="install"]').textContent = TXT.update; $("inst-title").textContent = TXT.updating; $("opt-menu").remove(); }
     $("meta").textContent = `${TXT.version} ${i.version} · ${i.sizeMb} ${TXT.mb}` + (i.running ? ` · ${TXT.willClose}` : "");
   });
 
@@ -204,7 +211,9 @@
     show("s-install"); $("logo").className = "logo spin";
     const tick = progress(0.08);
     try {
-      await invoke("install");
+      const menu = !!($("menu") && $("menu").checked);
+      await invoke("install", { registerMenu: menu });
+      document.querySelector('#s-done [data-i="shortcut"]').textContent = menu ? TXT.shortcutMenu : TXT.shortcut;
       clearInterval(tick); await finish();
       $("logo").className = "logo done"; $("badge").innerHTML = ICON_OK;
       show("s-done");

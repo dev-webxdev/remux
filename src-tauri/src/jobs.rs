@@ -317,6 +317,20 @@ async fn start_job_inner(
         }
     }
 
+    // L'encodeur AAC de Windows a refusé (débit ou nombre de canaux non pris en charge) ? On recommence avec celui de FFmpeg.
+    if plan.args.iter().any(|a| a == "aac_mf") && matches!(&res, Err(e) if e != "cancelled") {
+        let _ = std::fs::remove_file(&plan.out_path);
+        for a in plan.args.iter_mut().filter(|a| *a == "aac_mf") {
+            *a = "aac".into();
+        }
+        if let Some(p) = acquire(jobs.slots(plan.method), cancel).await {
+            res = run_ffmpeg(app, jobs, id, &plan.args, plan.out_duration, cancel).await;
+            drop(p);
+        } else {
+            res = Err("cancelled".into());
+        }
+    }
+
     jobs.release(&plan.out_path);
     match res {
         Ok(()) => {

@@ -28,7 +28,7 @@ const samples = { speed: [], remaining: [], size: [] };
 const PRESET_UI = [
   { id: 'all', title: 'Compatible tout appareil', desc: 'H.264 + AAC, lit partout', color: '#FDBA8C' },
   { id: 'small', title: 'Petit fichier', desc: 'H.265, environ 2× plus léger', color: '#F472B6' },
-  { id: 'max', title: 'Qualité max', desc: 'Sans perte visible', color: '#A78BFA' },
+  { id: 'max', title: 'Qualité max', desc: 'Sans perte visible, garde le son d’origine (plus rapide)', color: '#A78BFA' },
   { id: 'share', title: 'WhatsApp / Discord', desc: 'Tient sous une taille limite', color: '#60A5FA' },
 ];
 

@@ -13,6 +13,7 @@ function refreshSettings() {
   $('#set-keepsubs').setAttribute('aria-checked', String(settings.keepSubs));
   $('#set-overwrite').setAttribute('aria-checked', String(settings.overwrite));
   $('#set-cpu').setAttribute('aria-checked', String(settings.cpuOnly));
+  $('#set-usage').setAttribute('aria-checked', String(settings.usageStats));
 }
 
 function encoderText(enc) {
@@ -91,6 +92,7 @@ export function initSettings() {
   $('#set-keepsubs').addEventListener('click', () => updateSettings({ keepSubs: !settings.keepSubs }));
   $('#set-overwrite').addEventListener('click', () => updateSettings({ overwrite: !settings.overwrite }));
   $('#set-cpu').addEventListener('click', () => updateSettings({ cpuOnly: !settings.cpuOnly }));
+  $('#set-usage').addEventListener('click', () => updateSettings({ usageStats: !settings.usageStats }));
   $('#set-ctx').addEventListener('click', toggleContextMenu);
 
   on('settings-changed', refreshSettings);

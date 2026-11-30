@@ -5,6 +5,7 @@ mod jobs;
 mod plan;
 mod shellmenu;
 mod update;
+mod usage;
 #[cfg(test)]
 mod tests;
 
@@ -187,6 +188,14 @@ async fn install_ffmpeg() -> Result<(), String> {
     }
 }
 
+/// Signal anonyme du jour (version + langue), si l'option « Statistiques anonymes » est active.
+#[tauri::command]
+async fn usage_ping(app: AppHandle, enabled: bool, lang: String) {
+    let Ok(dir) = app.path().app_data_dir() else { return };
+    let version = app.package_info().version.to_string();
+    usage::ping(&dir, enabled, &version, &lang).await;
+}
+
 /// Cherche une nouvelle version sur GitHub (rien n'est téléchargé).
 #[tauri::command]
 async fn check_update(app: AppHandle, pending: State<'_, update::Pending>) -> Result<Option<update::UpdateMeta>, String> {
@@ -206,6 +215,11 @@ fn apply_update(ready: State<'_, update::Ready>, restart: bool) -> Result<(), St
 }
 
 fn main() {
+    // Lancé par l'installateur après une première installation : ajoute le sous-menu du clic droit, sans ouvrir de fenêtre.
+    if std::env::args().any(|a| a == "--register-menu") {
+        let _ = shellmenu::set_enabled(true);
+        return;
+    }
     let startup = parse_args(&std::env::args().collect::<Vec<_>>());
 
     tauri::Builder::default()
@@ -261,7 +275,8 @@ fn main() {
             install_ffmpeg,
             check_update,
             download_update,
-            apply_update
+            apply_update,
+            usage_ping
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Remux");

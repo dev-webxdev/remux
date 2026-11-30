@@ -281,6 +281,16 @@ pub struct Encoders {
     pub h264: Option<String>,
     pub hevc: Option<String>,
     pub av1: Option<String>,
+    /// Encodeur AAC de Windows (Media Foundation) : environ 2× plus rapide que celui de FFmpeg.
+    #[serde(default)]
+    pub aac_mf: bool,
+}
+
+impl Encoders {
+    /// Encodeur AAC à utiliser : celui de Windows s'il marche, sinon celui de FFmpeg.
+    pub fn aac(&self) -> &'static str {
+        if self.aac_mf { "aac_mf" } else { "aac" }
+    }
 }
 
 static ENCODERS: OnceCell<Encoders> = OnceCell::const_new();
@@ -293,6 +303,21 @@ async fn encoder_works(ffmpeg: &Path, name: &str) -> bool {
         ])
         .arg(name)
         .args(["-f", "null", "-"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    matches!(
+        tokio::time::timeout(std::time::Duration::from_secs(8), fut).await,
+        Ok(Ok(s)) if s.success()
+    )
+}
+
+async fn audio_encoder_works(ffmpeg: &Path, name: &str) -> bool {
+    // 5.1 à 384 kb/s : le cas le plus exigeant qu'on lui demande (film avec son multicanal)
+    let fut = command(ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=5.1", "-t", "0.3", "-c:a"])
+        .arg(name)
+        .args(["-b:a", "384k", "-f", "null", "-"])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
@@ -321,8 +346,8 @@ pub async fn encoders() -> Encoders {
                     None
                 }
             };
-            let (h264, hevc, av1) = tokio::join!(pick("h264"), pick("hevc"), pick("av1"));
-            Encoders { h264, hevc, av1 }
+            let (h264, hevc, av1, aac_mf) = tokio::join!(pick("h264"), pick("hevc"), pick("av1"), audio_encoder_works(&b.ffmpeg, "aac_mf"));
+            Encoders { h264, hevc, av1, aac_mf }
         })
         .await
         .clone()

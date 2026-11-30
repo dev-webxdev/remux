@@ -306,6 +306,8 @@ async function init() {
 
   loadSystemInfo();
   setTimeout(checkForUpdate, 4000);
+  // signal anonyme du jour (version + langue), désactivable dans Réglages
+  if (isTauri()) setTimeout(() => window.__TAURI__.core.invoke('usage_ping', { enabled: settings.usageStats, lang: (navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en' }).catch(() => {}), 6000);
 
   const startup = await tryInvoke('take_startup_files', undefined, { context: 'Lecture des fichiers à ouvrir impossible' });
   handleOpenFiles(startup);

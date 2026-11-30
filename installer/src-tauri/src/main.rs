@@ -118,8 +118,11 @@ fn info() -> Info {
 
 /// Ferme Remux s'il est ouvert, puis lance l'installateur intégré en mode silencieux.
 #[tauri::command]
-async fn install() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(|| {
+async fn install(register_menu: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        // clic droit : proposé (case cochée) seulement à la première installation ;
+        // une mise à jour respecte le choix fait dans les Réglages de Remux
+        let first_install = !installed_exe().exists();
         close_app();
         let dir = std::env::temp_dir().join(format!("remux-setup-{}", std::process::id()));
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -137,6 +140,9 @@ async fn install() -> Result<(), String> {
             }
             reg_set("DisplayVersion", VERSION);
             reg_set("Publisher", "webXdev");
+            if first_install && register_menu {
+                let _ = hidden(&installed_exe().to_string_lossy()).arg("--register-menu").status();
+            }
             Ok(())
         } else {
             Err(format!("L'installation n'a pas abouti (code {}).", status.code().unwrap_or(-1)))
