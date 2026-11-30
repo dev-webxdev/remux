@@ -1,0 +1,17 @@
+# dépendances et fichiers compilés
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+
+# réglage local (dossier de compilation court, propre à ce PC)
+src-tauri/.cargo/
+
+# jamais de clé ni de données personnelles dans le dépôt
+*.key
+*.key.pub
+.env
+
+# outils locaux
+.claude/
+*.log

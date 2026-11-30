@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Remux</title>
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<div class="app">
+
+  <!-- ============ Barre latérale ============ -->
+  <aside class="sidebar">
+    <div class="brand" data-tauri-drag-region>
+      <div class="brand-logo" data-tauri-drag-region>
+        <svg width="18" height="18" viewBox="20 30 64 44" aria-hidden="true"><path d="M27 52 C27 33 46 33 52 52 C58 71 77 71 77 52 C77 33 58 33 52 52 C46 71 27 71 27 52 Z" fill="none" stroke="#FFFFFF" stroke-width="9" stroke-linejoin="round"/></svg>
+      </div>
+      <span class="brand-name" data-tauri-drag-region>remux</span>
+    </div>
+
+    <nav class="side-nav" aria-label="Navigation principale">
+      <span class="nav-section">CONVERSION</span>
+      <button type="button" class="nav-item" data-nav="home">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/></svg>
+        <span class="nav-label">Accueil</span>
+      </button>
+      <button type="button" class="nav-item" data-nav="queue">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        <span class="nav-label">File d'attente</span>
+        <span class="nav-count" id="nav-queue-count"></span>
+      </button>
+      <button type="button" class="nav-item" data-nav="trim">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM8.6 8.6L20 20M8.6 15.4L20 4"/></svg>
+        <span class="nav-label">Couper / rogner</span>
+      </button>
+      <button type="button" class="nav-item" data-nav="merge">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg>
+        <span class="nav-label">Fusionner</span>
+      </button>
+      <span class="nav-section">OUTILS</span>
+      <button type="button" class="nav-item" data-nav="history">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 3"/></svg>
+        <span class="nav-label">Historique</span>
+      </button>
+      <button type="button" class="nav-item" data-nav="settings">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg>
+        <span class="nav-label">Réglages</span>
+      </button>
+    </nav>
+
+    <div class="gpu-card" id="gpu-card" aria-live="polite">
+      <div class="gpu-head"><span class="gpu-title">Carte graphique</span><span class="gpu-state" id="gpu-state">Détection…</span></div>
+      <div class="gpu-track"><div class="gpu-fill" id="gpu-fill"></div></div>
+      <span class="gpu-text" id="gpu-text">Recherche de l'encodeur…</span>
+    </div>
+  </aside>
+
+  <!-- ============ Zone principale ============ -->
+  <div class="main">
+    <header class="titlebar" data-tauri-drag-region>
+      <nav class="crumbs" id="crumbs" aria-label="Fil d'Ariane" data-tauri-drag-region></nav>
+
+      <div class="header-status" id="header-status" data-tauri-drag-region hidden>
+        <span class="hs-title" id="hs-title" data-tauri-drag-region></span>
+        <span class="hs-sub" id="hs-sub" data-tauri-drag-region></span>
+      </div>
+
+      <div class="header-actions" data-tauri-drag-region>
+        <div class="ha-group" data-for="queue" data-tauri-drag-region hidden>
+          <button type="button" class="btn btn-ghost" id="q-cancel-all">Tout annuler</button>
+          <button type="button" class="btn btn-primary" id="q-run">
+            <svg id="q-run-icon" width="13" height="13" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
+            <span id="q-run-label">Convertir</span>
+          </button>
+        </div>
+        <div class="ha-group" data-for="trim" data-tauri-drag-region hidden>
+          <button type="button" class="btn btn-ghost" id="trim-cancel">Annuler</button>
+          <button type="button" class="btn btn-primary" id="trim-apply">Ajouter à la file →</button>
+        </div>
+        <div class="ha-group" data-for="merge" data-tauri-drag-region hidden>
+          <button type="button" class="btn btn-ghost" id="merge-add">+ Ajouter un clip</button>
+          <button type="button" class="btn btn-primary" id="merge-start">Fusionner les clips →</button>
+        </div>
+        <div class="ha-group" data-for="history" data-tauri-drag-region hidden>
+          <button type="button" class="btn btn-ghost" id="history-clear">Effacer l'historique</button>
+        </div>
+      </div>
+
+      <div class="win-buttons">
+        <button type="button" class="win-btn" id="win-min" aria-label="Réduire" title="Réduire">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14"/></svg>
+        </button>
+        <button type="button" class="win-btn" id="win-max" aria-label="Agrandir" title="Agrandir">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 5h14v14H5z"/></svg>
+        </button>
+        <button type="button" class="win-btn win-close" id="win-close" aria-label="Fermer" title="Fermer">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="screens">
+
+      <!-- ===== Accueil ===== -->
+      <section class="screen screen-home" data-screen="home" aria-label="Accueil" hidden>
+        <div class="blob blob-a" aria-hidden="true"></div>
+        <div class="blob blob-b" aria-hidden="true"></div>
+
+        <div class="banner banner-warn home-warn" data-ffmpeg-warning hidden>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4L2.5 20h19L12 4zM12 10v4M12 17v.01"/></svg>
+          <div style="flex:1"><strong>FFmpeg est introuvable.</strong> Remux en a besoin pour convertir tes fichiers. Il s'installe en un clic (environ 100 Mo).</div>
+          <button type="button" class="btn btn-primary" data-install-ffmpeg>Installer FFmpeg</button>
+        </div>
+
+        <div class="hero">
+          <span class="eyebrow">CONVERTISSEUR VIDÉO</span>
+          <h1 class="hero-title">Glisse ta vidéo.<br><span class="grad-text">C'est déjà converti.</span></h1>
+          <p class="hero-text">AVI, MP4, MKV, MOV et 20 autres formats. Remux choisit la méthode la plus rapide pour chaque fichier, tout reste sur ton PC.</p>
+        </div>
+
+        <div class="dropzone" id="home-dropzone">
+          <div class="dropzone-icon">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 9l5-5 5 5M12 4v12"/></svg>
+          </div>
+          <span class="dropzone-title">Dépose tes fichiers ou un dossier ici</span>
+          <div class="dropzone-buttons">
+            <button type="button" class="btn-round btn-round-primary" id="home-pick-files">Choisir des fichiers <span aria-hidden="true">→</span></button>
+            <button type="button" class="btn-round" id="home-pick-folder">Choisir un dossier</button>
+          </div>
+          <div class="checks">
+            <span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#16794A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Sans pub ni filigrane</span>
+            <span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#16794A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>100 % local</span>
+            <span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#16794A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Accéléré par ta carte graphique</span>
+          </div>
+        </div>
+
+        <div class="features">
+          <div class="feature">
+            <div class="feature-art art-peach">
+              <div class="mini-job">
+                <span class="mini-job-line"><span class="muted">film.avi → mp4</span><strong>0,8 s</strong></span>
+                <div class="mini-job-bar"></div>
+              </div>
+            </div>
+            <span class="feature-title">Remux instantané</span>
+            <span class="feature-text">Si le codec convient, les flux sont copiés sans réencodage. Un film entier en une seconde.</span>
+          </div>
+          <div class="feature">
+            <div class="feature-art art-pink">
+              <span class="vendor" data-vendor="nvidia">Nvidia</span>
+              <span class="vendor" data-vendor="intel">Intel</span>
+              <span class="vendor" data-vendor="amd">AMD</span>
+            </div>
+            <span class="feature-title" id="home-gpu-title">Carte graphique détectée</span>
+            <span class="feature-text">Quand il faut réencoder, Remux utilise ta carte graphique : jusqu'à 15× plus vite.</span>
+          </div>
+          <div class="feature">
+            <div class="feature-art art-violet">
+              <span class="art-chip">WhatsApp / Discord · 25 Mo</span>
+            </div>
+            <span class="feature-title">Préréglages simples</span>
+            <span class="feature-text">Tout appareil, petit fichier, qualité max, ou une taille limite à respecter.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== File d'attente ===== -->
+      <section class="screen screen-queue" data-screen="queue" aria-label="File d'attente" hidden>
+        <div class="banner banner-warn" data-ffmpeg-warning hidden>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4L2.5 20h19L12 4zM12 10v4M12 17v.01"/></svg>
+          <div><strong>FFmpeg est introuvable.</strong> Les conversions ne pourront pas démarrer tant qu'il n'est pas installé.</div>
+        </div>
+
+        <div class="stats">
+          <div class="card stat">
+            <div class="stat-body">
+              <span class="stat-label">Temps restant</span>
+              <span class="stat-value" id="stat-remaining">–</span>
+              <span class="pill pill-neutral" id="stat-remaining-pill">en attente</span>
+            </div>
+            <svg class="spark" width="110" height="40" viewBox="0 0 110 40" fill="none" aria-hidden="true"><path id="spark-remaining" d="M2 30L108 30" stroke="#F59E7A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="card stat">
+            <div class="stat-body">
+              <span class="stat-label">Vitesse moyenne</span>
+              <span class="stat-value" id="stat-speed">–</span>
+              <span class="pill pill-gpu" id="stat-speed-pill">temps réel</span>
+            </div>
+            <svg class="spark" width="110" height="40" viewBox="0 0 110 40" fill="none" aria-hidden="true"><path id="spark-speed" d="M2 30L108 30" stroke="#A78BFA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="card stat">
+            <div class="stat-body">
+              <span class="stat-label">Taille finale estimée</span>
+              <span class="stat-value" id="stat-size">–</span>
+              <span class="pill pill-remux" id="stat-size-pill">–</span>
+            </div>
+            <svg class="spark" width="110" height="40" viewBox="0 0 110 40" fill="none" aria-hidden="true"><path id="spark-size" d="M2 30L108 30" stroke="#F472B6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+        </div>
+
+        <div class="queue-body">
+          <section class="card queue-card" aria-labelledby="queue-title">
+            <div class="card-head">
+              <div class="card-head-text">
+                <h1 class="card-title" id="queue-title">File d'attente</h1>
+                <span class="card-sub" id="queue-summary">Aucun fichier · glisse-dépose pour en ajouter</span>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="queue-add">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter
+              </button>
+            </div>
+            <div class="qgrid qhead" aria-hidden="true">
+              <span>FICHIER</span><span>SORTIE</span><span>MÉTHODE</span><span>PROGRESSION</span><span class="right">%</span><span></span>
+            </div>
+            <div class="queue-list" id="queue-list" role="list" aria-label="Fichiers à convertir"></div>
+            <div class="empty-state" id="queue-empty">
+              <div class="empty-icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 9l5-5 5 5M12 4v12"/></svg>
+              </div>
+              <span class="empty-title">La file est vide</span>
+              <span class="empty-text">Glisse des vidéos ou un dossier dans la fenêtre pour commencer.</span>
+              <button type="button" class="btn btn-primary" id="queue-empty-add">Choisir des fichiers</button>
+            </div>
+          </section>
+
+          <section class="card side-card options-card" aria-label="Options de conversion">
+            <div class="side-block">
+              <h2 class="side-title" id="format-title">Format de sortie</h2>
+              <div class="format-grid" id="format-pills" role="group" aria-labelledby="format-title"></div>
+            </div>
+            <div class="side-block side-block-tight">
+              <h2 class="side-title" id="preset-title">Préréglage</h2>
+              <div class="preset-list" id="preset-list" role="group" aria-labelledby="preset-title"></div>
+              <div class="limit-chips" id="limit-chips" role="group" aria-label="Taille limite" hidden></div>
+            </div>
+            <div class="side-footer">
+              <div class="opt-row">
+                <span id="lbl-keepsubs">Garder les sous-titres</span>
+                <button type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="lbl-keepsubs" id="opt-keepsubs"><span class="knob"></span></button>
+              </div>
+              <div class="opt-row">
+                <span class="opt-dest" id="opt-dest-label">Dossier : même que la source</span>
+                <div class="opt-dest-actions">
+                  <button type="button" class="link-btn" id="opt-dest-reset" hidden>Source</button>
+                  <button type="button" class="link-btn" id="opt-dest-change">Changer</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ===== Couper / rogner ===== -->
+      <section class="screen screen-trim" data-screen="trim" aria-label="Couper et rogner" hidden>
+        <div class="trim-empty" id="trim-empty">
+          <div class="card trim-empty-card">
+            <div class="empty-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM8.6 8.6L20 20M8.6 15.4L20 4"/></svg>
+            </div>
+            <span class="empty-title">Quelle vidéo veux-tu couper ?</span>
+            <span class="empty-text">Choisis un fichier de la file d'attente ou ouvre une nouvelle vidéo.</span>
+            <div class="trim-pick-list" id="trim-pick-list"></div>
+            <button type="button" class="btn btn-primary" id="trim-choose">Choisir une vidéo</button>
+          </div>
+        </div>
+
+        <div class="trim-body" id="trim-body" hidden>
+          <section class="card trim-main" aria-label="Aperçu et découpe">
+            <div class="preview-wrap" id="preview-wrap">
+              <div class="preview-box" id="preview-box">
+                <img class="preview-img" id="preview-img" alt="Aperçu de la vidéo" hidden>
+                <div class="preview-placeholder" id="preview-placeholder">Chargement de l'aperçu…</div>
+                <div class="crop-rect" id="crop-rect" tabindex="0" role="group" aria-label="Cadre de rognage : flèches pour le déplacer" hidden>
+                  <span class="crop-label" id="crop-label"></span>
+                  <span class="crop-handle" data-corner="nw"></span>
+                  <span class="crop-handle" data-corner="ne"></span>
+                  <span class="crop-handle" data-corner="sw"></span>
+                  <span class="crop-handle" data-corner="se"></span>
+                </div>
+                <button type="button" class="play-big" id="trim-play-big" aria-label="Lire l'aperçu">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="#0F0F12" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+                </button>
+              </div>
+              <div class="time-chip">
+                <button type="button" class="time-play" id="trim-play" aria-label="Lire l'aperçu">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="#0F0F12" aria-hidden="true"><path id="trim-play-icon" d="M8 5v14l11-7z"/></svg>
+                </button>
+                <span id="trim-time">00:00:00 / 00:00:00</span>
+              </div>
+            </div>
+
+            <div class="timeline">
+              <div class="strip" id="strip">
+                <div class="strip-frames" id="strip-frames"></div>
+                <div class="strip-shade strip-shade-l" id="strip-shade-l"></div>
+                <div class="strip-shade strip-shade-r" id="strip-shade-r"></div>
+                <div class="strip-sel" id="strip-sel">
+                  <div class="strip-handle strip-handle-in" id="strip-in" data-handle="in" role="slider" tabindex="0" aria-label="Début de la coupe"></div>
+                  <div class="strip-handle strip-handle-out" id="strip-out" data-handle="out" role="slider" tabindex="0" aria-label="Fin de la coupe"></div>
+                </div>
+                <div class="strip-head" id="strip-head" data-handle="head" role="slider" tabindex="0" aria-label="Position de lecture"></div>
+              </div>
+              <div class="strip-labels" id="strip-labels" aria-hidden="true"></div>
+            </div>
+
+            <div class="trim-controls">
+              <label class="field">Début
+                <input type="text" class="input input-time" id="trim-start" spellcheck="false" autocomplete="off" inputmode="decimal">
+              </label>
+              <label class="field">Fin
+                <input type="text" class="input input-time" id="trim-end" spellcheck="false" autocomplete="off" inputmode="decimal">
+              </label>
+              <div class="field">Durée gardée
+                <span class="kept grad-text" id="trim-kept">–</span>
+              </div>
+              <div class="trim-set">
+                <button type="button" class="btn btn-ghost btn-md" id="trim-set-in">Début ici <kbd>I</kbd></button>
+                <button type="button" class="btn btn-ghost btn-md" id="trim-set-out">Fin ici <kbd>O</kbd></button>
+              </div>
+            </div>
+          </section>
+
+          <section class="card side-card" aria-label="Options de coupe">
+            <div class="side-block" id="crop-block">
+              <h2 class="side-title" id="crop-title">Rogner l'image</h2>
+              <div class="ratio-grid" id="crop-ratios" role="group" aria-labelledby="crop-title"></div>
+              <span class="side-hint" id="crop-hint">Choisis un format puis déplace le cadre sur l'aperçu. Le 9:16 convient à TikTok, Reels et Shorts.</span>
+            </div>
+            <div class="side-block side-block-tight" role="radiogroup" aria-labelledby="mode-title">
+              <h2 class="side-title" id="mode-title">Mode de coupe</h2>
+              <button type="button" class="choice" role="radio" aria-checked="true" id="mode-fast">
+                <span class="radio-dot" aria-hidden="true"></span>
+                <span class="choice-text">
+                  <span class="choice-title">Coupe rapide <span class="tag tag-green">INSTANTANÉ</span></span>
+                  <span class="choice-desc">Sans réencodage. Se cale sur l'image clé la plus proche (±1 s).</span>
+                </span>
+              </button>
+              <button type="button" class="choice" role="radio" aria-checked="false" id="mode-precise">
+                <span class="radio-dot" aria-hidden="true"></span>
+                <span class="choice-text">
+                  <span class="choice-title">Coupe précise</span>
+                  <span class="choice-desc">À l'image près. Réencode l'extrait avec la carte graphique.</span>
+                </span>
+              </button>
+            </div>
+            <div class="note note-amber" id="trim-note" hidden>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8v5M12 16v.01"/></svg>
+              <span id="trim-note-text"></span>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ===== Fusionner ===== -->
+      <section class="screen screen-merge" data-screen="merge" aria-label="Fusionner" hidden>
+        <div class="merge-main">
+          <div class="merge-banner" id="merge-banner" aria-live="polite">
+            <div class="merge-banner-icon" id="merge-banner-icon"></div>
+            <div class="merge-banner-text">
+              <span class="merge-banner-title" id="merge-banner-title"></span>
+              <span class="merge-banner-desc" id="merge-banner-desc"></span>
+            </div>
+          </div>
+
+          <section class="card clips-card" aria-labelledby="clips-title">
+            <div class="card-head">
+              <div class="card-head-text">
+                <h1 class="card-title" id="clips-title">Ordre des clips</h1>
+                <span class="card-sub">Glisse une ligne par sa poignée pour la déplacer</span>
+              </div>
+            </div>
+            <div class="cgrid chead" aria-hidden="true">
+              <span></span><span>#</span><span>CLIP</span><span class="right">DURÉE</span><span></span>
+            </div>
+            <div class="clip-list" id="clip-list" role="list" aria-label="Clips à fusionner"></div>
+            <div class="empty-state empty-compact" id="clip-empty">
+              <span class="empty-title">Aucun clip</span>
+              <span class="empty-text">Ajoute ou glisse au moins deux vidéos à mettre bout à bout.</span>
+              <button type="button" class="btn btn-primary" id="clip-empty-add">Ajouter des clips</button>
+            </div>
+          </section>
+
+          <section class="card result-card" aria-labelledby="result-title">
+            <div class="result-head"><h2 class="side-title" id="result-title">Aperçu du résultat</h2><span class="muted small" id="merge-total-top">–</span></div>
+            <div class="result-bar" id="merge-bar"></div>
+          </section>
+        </div>
+
+        <section class="card side-card merge-side" aria-label="Fichier de sortie">
+          <label class="field field-strong">Nom du fichier
+            <input type="text" class="input" id="merge-name" spellcheck="false" autocomplete="off">
+          </label>
+          <div class="dest-row">
+            <span class="dest-text" id="merge-dir">Dossier : celui du premier clip</span>
+            <button type="button" class="link-btn" id="merge-dir-change">Changer</button>
+          </div>
+          <div class="summary">
+            <div class="sum-row"><span>Durée totale</span><strong id="merge-sum-dur">–</strong></div>
+            <div class="sum-row"><span>Taille estimée</span><strong id="merge-sum-size">–</strong></div>
+            <div class="sum-row"><span>Méthode</span><span id="merge-sum-method">–</span></div>
+          </div>
+          <div class="est-card" id="merge-est">
+            <span class="muted small">Temps estimé</span>
+            <span class="est-value grad-text" id="merge-est-value">–</span>
+          </div>
+          <div class="est-card merge-progress" id="merge-progress" hidden>
+            <div class="mp-head"><span class="mp-title" id="merge-progress-title">Fusion en cours</span><strong id="merge-progress-pct">0 %</strong></div>
+            <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="merge-progress-track"><div class="bar-fill" id="merge-progress-fill"></div></div>
+            <span class="muted small mp-status" id="merge-progress-status">Démarrage…</span>
+            <div class="mp-actions" id="merge-progress-actions"></div>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== Historique ===== -->
+      <section class="screen screen-history" data-screen="history" aria-label="Historique" hidden>
+        <section class="card history-card" aria-labelledby="history-title">
+          <div class="card-head">
+            <div class="card-head-text">
+              <h1 class="card-title" id="history-title">Historique</h1>
+              <span class="card-sub" id="history-summary">Tes conversions terminées</span>
+            </div>
+          </div>
+          <div class="hgrid hhead" aria-hidden="true">
+            <span>FICHIER</span><span>FORMAT</span><span>MÉTHODE</span><span>DURÉE</span><span>TAILLE</span><span>DATE</span><span></span>
+          </div>
+          <div class="history-list" id="history-list" role="list" aria-label="Conversions terminées"></div>
+          <div class="empty-state" id="history-empty">
+            <div class="empty-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 3"/></svg>
+            </div>
+            <span class="empty-title">Rien pour l'instant</span>
+            <span class="empty-text">Les fichiers que tu convertis ou fusionnes apparaîtront ici.</span>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===== Réglages ===== -->
+      <section class="screen screen-settings" data-screen="settings" aria-label="Réglages" hidden>
+        <div class="settings-col">
+          <section class="card settings-card" aria-labelledby="set-conv-title">
+            <h1 class="card-title" id="set-conv-title">Conversion</h1>
+
+            <div class="set-row">
+              <div class="set-text">
+                <span class="set-label">Destination par défaut</span>
+                <span class="set-desc" id="set-dest-desc">Même dossier que la source</span>
+              </div>
+              <div class="set-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="set-dest-reset" hidden>Même dossier que la source</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="set-dest-change">Changer…</button>
+              </div>
+            </div>
+
+            <div class="set-row">
+              <div class="set-text">
+                <span class="set-label" id="lbl-set-keepsubs">Garder les sous-titres</span>
+                <span class="set-desc">Copie les pistes de sous-titres quand le format de sortie les accepte.</span>
+              </div>
+              <button type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="lbl-set-keepsubs" id="set-keepsubs"><span class="knob"></span></button>
+            </div>
+
+            <div class="set-row">
+              <div class="set-text">
+                <span class="set-label" id="lbl-set-overwrite">Écraser si le fichier existe</span>
+                <span class="set-desc">Sinon, Remux choisit un nouveau nom pour ne rien perdre.</span>
+              </div>
+              <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="lbl-set-overwrite" id="set-overwrite"><span class="knob"></span></button>
+            </div>
+
+            <div class="set-row">
+              <div class="set-text">
+                <span class="set-label" id="lbl-set-cpu">Toujours utiliser le processeur</span>
+                <span class="set-desc">Ignore la carte graphique. Plus lent, utile si l'encodage matériel pose problème.</span>
+              </div>
+              <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="lbl-set-cpu" id="set-cpu"><span class="knob"></span></button>
+            </div>
+          </section>
+
+          <section class="card settings-card" aria-labelledby="set-sys-title">
+            <h1 class="card-title" id="set-sys-title">Windows</h1>
+            <div class="set-row">
+              <div class="set-text">
+                <span class="set-label" id="lbl-set-ctx">Ajouter Remux au clic droit de l'Explorateur</span>
+                <span class="set-desc">Convertis une vidéo sans ouvrir l'application : clic droit, Convertir avec Remux.</span>
+              </div>
+              <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="lbl-set-ctx" id="set-ctx" disabled><span class="knob"></span></button>
+            </div>
+          </section>
+
+          <section class="card settings-card" aria-labelledby="set-ffmpeg-title">
+            <h1 class="card-title" id="set-ffmpeg-title">FFmpeg et encodeurs</h1>
+            <dl class="info-list" id="set-info">
+              <div><dt>FFmpeg</dt><dd id="info-ffmpeg">Détection…</dd></div>
+              <div><dt>Carte graphique</dt><dd id="info-gpu">–</dd></div>
+              <div><dt>Encodeur H.264</dt><dd id="info-h264">–</dd></div>
+              <div><dt>Encodeur HEVC (H.265)</dt><dd id="info-hevc">–</dd></div>
+              <div><dt>Encodeur AV1</dt><dd id="info-av1">–</dd></div>
+            </dl>
+          </section>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<div class="drop-overlay" id="drop-overlay" hidden>
+  <div class="drop-overlay-inner">
+    <div class="dropzone-icon">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 9l5-5 5 5M12 4v12"/></svg>
+    </div>
+    <span class="drop-overlay-title" id="drop-overlay-title">Dépose pour ajouter à la file</span>
+    <span class="drop-overlay-sub">Fichiers ou dossiers, Remux trie tout seul.</span>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+</body>
+</html>

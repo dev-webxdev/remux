@@ -1,0 +1,11 @@
+name: 💡 Proposer une idée · Suggest an idea
+description: Une fonction qui te manque · A feature you'd like
+labels: ["idée"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Ton idée · Your idea
+      description: Ce que tu aimerais pouvoir faire, et pourquoi. · What you'd like to do, and why.
+    validations:
+      required: true

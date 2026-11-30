@@ -1,0 +1,38 @@
+name: 🐞 Signaler un bug · Report a bug
+description: Quelque chose ne marche pas comme prévu · Something doesn't work as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de prendre le temps de signaler un problème ! · Thanks for reporting a problem!
+        Tu peux écrire en français ou en anglais. · You can write in French or English.
+  - type: textarea
+    id: what
+    attributes:
+      label: Que s'est-il passé ? · What happened?
+      description: Ce que tu as fait, ce que tu attendais, et ce qui s'est passé à la place. · What you did, what you expected, and what happened instead.
+      placeholder: "Ex : j'ai converti un AVI en MP4 et… · E.g. I converted an AVI to MP4 and…"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version de Remux · Remux version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: file
+    attributes:
+      label: Fichier source · Source file
+      description: Format et codec si tu les connais (ex. AVI DivX, MKV H.265). · Container and codec if known.
+  - type: dropdown
+    id: gpu
+    attributes:
+      label: Carte graphique · Graphics card
+      options: [Nvidia, AMD, Intel, "Je ne sais pas · Don't know"]
+  - type: textarea
+    id: screens
+    attributes:
+      label: Captures d'écran (facultatif) · Screenshots (optional)

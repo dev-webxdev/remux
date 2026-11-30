@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Remux – menu clic droit</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6D4FD8}a:hover{color:#4C2FB8}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 620px; height: 460px; position: relative; overflow: hidden; border-radius: 16px; background: linear-gradient(135deg, #FFE9DA 0%, #FCE1EE 50%, #ECE4FF 100%); font-family: Inter, system-ui, sans-serif; font-size: 13px; color: #0F0F12">
+
+<div style="position: absolute; left: 28px; top: 28px; width: 300px; padding: 10px; border-radius: 12px; background: rgba(255,255,255,0.75); border: 1px solid #FFFFFF; display: flex; flex-direction: column; gap: 2px">
+<span style="padding: 4px 8px 8px; font-size: 11px; font-weight: 500; color: #6E6E78; letter-spacing: 0.06em">VIDÉOS</span>
+<sc-for list="{{files}}" as="f" hint-placeholder-count="4">
+<div style="{{f.style}}">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5E5E66" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4zM8 4v16M16 4v16M4 8h4M4 16h4M16 8h4M16 16h4"></path></svg>
+<span style="flex: 1">{{f.name}}</span><span style="color: #6E6E78; font-size: 12px">{{f.size}}</span>
+</div>
+</sc-for>
+</div>
+
+<div role="menu" aria-label="Menu contextuel" style="position: absolute; left: 150px; top: 118px; width: 210px; padding: 6px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E6E6E9; box-shadow: 0 12px 32px rgba(40,20,60,0.12); display: flex; flex-direction: column">
+<button role="menuitem" style="height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; text-align: left; color: #0F0F12; font-size: 13px">Ouvrir</button>
+<button role="menuitem" style="height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; text-align: left; color: #0F0F12; font-size: 13px">Ouvrir avec…</button>
+<div style="height: 1px; background: #F0F0F2; margin: 4px 6px"></div>
+<button role="menuitem" aria-haspopup="true" aria-expanded="true" style="height: 34px; padding: 0 10px; border: 0; border-radius: 7px; background: #F3F1EF; display: flex; align-items: center; gap: 8px; color: #0F0F12; font-size: 13px; font-weight: 500">
+<span style="width: 18px; height: 18px; border-radius: 5px; background: #111113; display: flex; align-items: center; justify-content: center"><svg width="10" height="10" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"></path></svg></span>
+<span style="flex: 1; text-align: left">Remux</span>
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+</button>
+<div style="height: 1px; background: #F0F0F2; margin: 4px 6px"></div>
+<button role="menuitem" style="height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; text-align: left; color: #0F0F12; font-size: 13px">Copier</button>
+<button role="menuitem" style="height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; text-align: left; color: #0F0F12; font-size: 13px">Renommer</button>
+<button role="menuitem" style="height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; text-align: left; color: #0F0F12; font-size: 13px">Propriétés</button>
+</div>
+
+<div role="menu" aria-label="Remux" style="position: absolute; left: 364px; top: 166px; width: 228px; padding: 6px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E6E6E9; box-shadow: 0 12px 32px rgba(40,20,60,0.14); display: flex; flex-direction: column; gap: 1px">
+<sc-for list="{{items}}" as="m" hint-placeholder-count="5">
+<button role="menuitem" style="{{m.style}}">
+<span style="{{m.dot}}"></span>
+<span style="flex: 1; text-align: left">{{m.label}}</span>
+<span style="font-size: 11px; color: #6E6E78">{{m.hint}}</span>
+</button>
+</sc-for>
+<div style="height: 1px; background: #F0F0F2; margin: 4px 6px"></div>
+<button role="menuitem" style="height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; text-align: left; color: #0F0F12; font-size: 13px">Ouvrir dans Remux…</button>
+</div>
+
+<div style="position: absolute; left: 28px; bottom: 24px; right: 28px; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; background: #FFFFFF; border: 1px solid #F0E8EE">
+<span style="width: 22px; height: 22px; border-radius: 11px; background: #E8F7EE; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#16794A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg></span>
+<span style="flex: 1"><span style="font-weight: 600">vacances_2024.mp4</span> <span style="color: #5E5E66">créé en 0,8 s, sans ouvrir Remux</span></span>
+<button style="height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid #E6E6E9; background: #FFFFFF; color: #0F0F12; font-size: 12px">Afficher</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":620,"height":460}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var files = [
+      { name: 'vacances_2024.avi', size: '1,8 Go', on: true },
+      { name: 'film_divx_2006.avi', size: '1,4 Go' },
+      { name: 'clip_iphone.mov', size: '612 Mo' },
+      { name: 'concert_live.mkv', size: '940 Mo' }
+    ].map(function (f) {
+      return { name: f.name, size: f.size, style: 'display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px; border-radius: 8px; ' + (f.on ? 'background: #EDE7FF' : 'background: transparent') };
+    });
+    var items = [
+      { label: 'Convertir en MP4', hint: 'instantané', c: '#FDBA8C', on: true },
+      { label: 'Convertir en MKV', hint: '', c: '#F472B6' },
+      { label: 'Convertir en AVI', hint: '', c: '#A78BFA' },
+      { label: 'Extraire le son (MP3)', hint: '', c: '#60A5FA' },
+      { label: 'Réduire pour Discord', hint: '25 Mo', c: '#22C55E' }
+    ].map(function (m) {
+      return { label: m.label, hint: m.hint,
+        dot: 'width: 8px; height: 8px; border-radius: 4px; background: ' + m.c,
+        style: 'height: 34px; padding: 0 10px; border: 0; border-radius: 7px; display: flex; align-items: center; gap: 10px; color: #0F0F12; font-size: 13px; ' + (m.on ? 'background: #F3F1EF; font-weight: 500' : 'background: transparent') };
+    });
+    return { files: files, items: items };
+  }
+}
+</script>
+</body>
+</html>

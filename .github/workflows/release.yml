@@ -1,0 +1,94 @@
+# Compile et publie une version quand publier.ps1 envoie un commit avec son étiquette vX.Y.Z.
+# Déclenché par la branche main (et non par l'étiquette) : la mémoire de compilation enregistrée
+# sur main est réutilisée d'une version à l'autre.
+name: Publier une version
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Version à publier ?
+        id: v
+        shell: pwsh
+        run: |
+          $tag = git tag --points-at HEAD | Where-Object { $_ -like "v*" } | Select-Object -First 1
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          if ($tag) { "Version : $tag" } else { "Pas d'étiquette de version sur ce commit : rien à publier" }
+          if ($tag) {
+            $conf = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+            if ($tag.TrimStart("v") -ne $conf) { throw "Étiquette $tag différente de la version de tauri.conf.json ($conf)" }
+          }
+
+  build:
+    needs: prep
+    if: needs.prep.outputs.tag != ''
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - name: Dépendances
+        run: npm ci
+      - name: Compiler l'application et l'installateur
+        run: npx tauri build
+      - name: Rassembler les fichiers
+        shell: pwsh
+        run: |
+          $v = "${{ needs.prep.outputs.tag }}".TrimStart("v")
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item "src-tauri/target/release/bundle/nsis/Remux_${v}_x64-setup.exe" "out/Remux-Installer_$v.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: out/
+          retention-days: 2
+
+  publish:
+    needs: [prep, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: out
+      - name: Publier sur GitHub
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ needs.prep.outputs.tag }}"
+          $v = $tag.TrimStart("v")
+          $repo = "${{ github.repository }}"
+          $notes = ((git for-each-ref "refs/tags/$tag" --format="%(contents)") -join "`n").Trim()
+          if (-not $notes) { $notes = "Améliorations et corrections" }
+          Set-Location out
+          $inst = "Remux-Installer_$v.exe"
+          $head = "### ⬇️ Télécharger : [$inst](https://github.com/$repo/releases/download/$tag/$inst)"
+          [IO.File]::WriteAllText("$PWD/notes.md", "$head`n`n$notes", (New-Object Text.UTF8Encoding $false))
+          gh release create $tag $inst --repo $repo --title "Remux $v" --notes-file notes.md --latest
+          if ($LASTEXITCODE -ne 0) { throw "Création de la version échouée" }
