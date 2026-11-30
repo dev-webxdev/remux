@@ -1,20 +1,19 @@
 //! Téléchargement de FFmpeg dans le dossier de Remux (`bin\`), sans winget ni fenêtre de commande.
 //! Partagé par l'application et par l'installateur (installer/src-tauri inclut ce fichier).
 //!
-//! Version fixée : build « essentials » 8.0.1 de gyan.dev (copie GitHub officielle), dont l'empreinte SHA-256
+//! Version fixée : build « essentials » 9.1 de gyan.dev (copie GitHub officielle), dont l'empreinte SHA-256
 //! est inscrite ci-dessous : un fichier modifié, même sur le serveur, est refusé.
-//! Pourquoi pas la toute dernière : à partir de la 9.x, l'encodeur Nvidia exige un pilote 610 ou plus,
-//! que les cartes GeForce GTX 10xx (Pascal, pilotes arrêtés à la série 580) n'auront jamais.
-//! La 8.0.1 demande un pilote 570 ou plus et contient tous les encodeurs utilisés par Remux.
+//! Note : son encodeur Nvidia exige un pilote 610 ou plus. Les GeForce GTX 10xx (pilotes arrêtés à la série 580)
+//! ne sont donc pas prises en charge : Remux le dit et convertit avec le processeur.
 
 use sha2::{Digest, Sha256};
 use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
 
-pub const VERSION: &str = "8.0.1";
-const ZIP_URL: &str = "https://github.com/GyanD/codexffmpeg/releases/download/8.0.1/ffmpeg-8.0.1-essentials_build.zip";
-const ZIP_SHA256: &str = "e2aaeaa0fdbc397d4794828086424d4aaa2102cef1fb6874f6ffd29c0b88b673";
+pub const VERSION: &str = "9.1";
+const ZIP_URL: &str = "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip";
+const ZIP_SHA256: &str = "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd";
 const UA: &str = "Remux-ffmpeg";
 /// Fichier posé à côté de ffmpeg.exe : la version installée par Remux.
 const MARK: &str = "remux-ffmpeg-version.txt";
@@ -120,7 +119,7 @@ mod ffdl_tests {
         assert!(super::present(&dir));
         assert!(!super::outdated(&dir));
         let out = std::process::Command::new(dir.join("bin").join("ffmpeg.exe")).arg("-version").output().unwrap();
-        assert!(String::from_utf8_lossy(&out.stdout).starts_with("ffmpeg version 8.0.1"));
+        assert!(String::from_utf8_lossy(&out.stdout).starts_with("ffmpeg version 9.1"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -214,6 +214,9 @@ fn video_encoder(codec: VCodec, gpu: Option<&str>, kbps: f64, strict: bool, pres
 }
 
 /// Choisit un chemin de sortie libre.
+/// Dispositions de son acceptées par Opus (le 5.1 « side » est converti en 5.1, sans perte de voies).
+pub const OPUS_LAYOUTS: &str = "aformat=channel_layouts=7.1|6.1|5.1|5.0|quad|3.0|stereo|mono";
+
 pub fn output_path(input: &Path, ext: &str, o: &JobOptions, suffix: &str, taken: &dyn Fn(&Path) -> bool) -> PathBuf {
     let dir = o
         .out_dir
@@ -446,20 +449,12 @@ pub fn build(info: &MediaInfo, o: &JobOptions, enc: &Encoders, taken: &dyn Fn(&P
 
     let mut method = if video_copy { if audio_copy { Method::Remux } else { Method::Audio } } else if gpu.is_some() { Method::Gpu } else { Method::Cpu };
 
-    let hw = if method != Method::Gpu || o.crop.is_some() {
-        0
-    } else if !share
-        && gpu.is_some_and(|g| g.ends_with("_amf") || g.ends_with("_nvenc"))
-        // seulement une vidéo 8 bits que la carte graphique sait lire : les images restent sur la carte
-        // jusqu'à l'encodeur (pas de conversion de couleurs possible en chemin)
-        && info.video.as_ref().is_some_and(|v| {
-            v.pix_fmt == "yuv420p" && matches!(v.codec.as_str(), "h264" | "hevc" | "vp9" | "av1" | "mpeg2video")
-        })
-    {
-        2
-    } else {
-        1
-    };
+    // Lecture par la carte graphique, images recopiées en mémoire avant l'encodeur (mode 1).
+    // Le mode « tout sur la carte » (2, -hwaccel_output_format d3d11) est désactivé : avec FFmpeg 8.0.1,
+    // la réserve d'images du décodeur s'épuise sur les longs films H.264 et des images sont perdues
+    // SANS erreur (blocs dans l'image). Ne pas le réactiver sans le test de qualité image par image.
+    let hw = if method != Method::Gpu || o.crop.is_some() { 0 } else { 1 };
+    let _ = share;
     input_args(&mut args, hw);
     args.extend([s("-map_metadata"), s("0")]);
 
@@ -555,6 +550,10 @@ pub fn build(info: &MediaInfo, o: &JobOptions, enc: &Encoders, taken: &dyn Fn(&P
                 }
                 "webm" => {
                     args.extend([s("-c:a"), s("libopus"), s("-b:a"), kb(b.min(160.0))]);
+                    // Opus n'accepte que les dispositions standard : le 5.1 « side » des Blu-ray devient du 5.1 normal
+                    if !(share || a.channels > 6) {
+                        args.extend([s("-af"), s(OPUS_LAYOUTS)]);
+                    }
                     alabel = "Opus";
                 }
                 _ => {

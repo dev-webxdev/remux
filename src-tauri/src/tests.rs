@@ -37,7 +37,35 @@ async fn run(o: &JobOptions, file: &str) -> Result<(String, String), String> {
     if res.duration <= 0.0 && o.format != "gif" {
         return Err(format!("durée nulle pour {}", p.out_path));
     }
+    // Contrôle qualité image par image (vidéo réencodée, même taille, sans découpe) : une image abîmée
+    // sans message d'erreur (comme avec le mode « tout sur la carte graphique ») fait échouer le test.
+    let reencoded = !matches!(p.method, plan::Method::Remux | plan::Method::Audio);
+    if let (true, Some(vi), Some(vo)) = (reencoded && o.trim.is_none() && o.crop.is_none(), info.video.as_ref(), res.video.as_ref()) {
+        // MKV et WebM seulement : en MP4/AVI/MOV les images peuvent être décalées d'une ou deux, ce qui fausse la comparaison
+        if vi.width == vo.width && vi.height == vo.height && matches!(o.format.as_str(), "mkv" | "webm") {
+            let min = min_ssim(&b.ffmpeg, file, &p.out_path)?;
+            if min < 0.80 {
+                return Err(format!("image abîmée dans {} (SSIM {min:.3})", p.out_path));
+            }
+        }
+    }
     Ok((format!("{:?}", p.method), p.label))
+}
+
+/// Plus faible ressemblance (SSIM, 1 = identique) entre une image de la source et la même image de la sortie.
+fn min_ssim(ffmpeg: &std::path::Path, src: &str, out: &str) -> Result<f64, String> {
+    let o = ffmpeg::std_command(ffmpeg)
+        .args(["-v", "error", "-i", src, "-i", out, "-lavfi", "[0:v][1:v]ssim=stats_file=-", "-f", "null", "-"])
+        .output()
+        .map_err(|e| e.to_string())?;
+    let txt = String::from_utf8_lossy(&o.stdout);
+    let mut min = 1.0f64;
+    for l in txt.lines() {
+        if let Some(v) = l.split_whitespace().find_map(|w| w.strip_prefix("All:")).and_then(|v| v.parse::<f64>().ok()) {
+            min = min.min(v);
+        }
+    }
+    Ok(min)
 }
 
 #[tokio::test(flavor = "multi_thread")]

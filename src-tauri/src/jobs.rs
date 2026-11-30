@@ -646,7 +646,7 @@ async fn merge_inner(app: &AppHandle, jobs: &Arc<Jobs>, id: &str, paths: &[Strin
         if all_audio {
             match ext.as_str() {
                 "avi" => args.extend(["-c:a", "libmp3lame", "-b:a", "192k"].map(String::from)),
-                "webm" => args.extend(["-c:a", "libopus", "-b:a", "160k"].map(String::from)),
+                "webm" => args.extend(["-c:a", "libopus", "-b:a", "160k", "-af", plan::OPUS_LAYOUTS].map(String::from)),
                 _ => args.extend(["-c:a", "aac", "-b:a", "192k"].map(String::from)),
             }
         }

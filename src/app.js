@@ -212,9 +212,13 @@ function renderGpu() {
     setText(stateEl, gpuBusy ? 'Active' : 'Prête');
     setText(text, `${info.gpuName || 'Carte graphique'} · ${v.api} ${gpuBusy ? 'en cours' : 'détecté'}`);
     fill.classList.toggle('active', gpuBusy);
+  } else if (info.gpuName) {
+    // carte présente mais aucun encodeur utilisable (ex. Nvidia GTX 10xx : pilote trop ancien pour FFmpeg 9)
+    setText(stateEl, 'Non prise en charge');
+    setText(text, `${info.gpuName} · trop ancienne pour accélérer : conversion par le processeur`);
   } else {
     setText(stateEl, 'Absente');
-    setText(text, `${info.gpuName ? `${info.gpuName} · ` : ''}conversion par le processeur`);
+    setText(text, 'conversion par le processeur');
   }
 }
 
@@ -397,7 +401,7 @@ async function init() {
   });
   await listen('open-files', (e) => handleOpenFiles(e.payload));
   // moteur vidéo remplacé par la bonne version en arrière-plan : il sert au prochain démarrage
-  await listen('ffmpeg-updated', () => toast('Moteur vidéo mis à jour : redémarre Remux pour utiliser ta carte graphique.', 'info', 15000));
+  await listen('ffmpeg-updated', () => toast('Moteur vidéo mis à jour : redémarre Remux pour l’utiliser.', 'info', 15000));
   await setupDragDrop();
 
   setTimeout(checkForUpdate, 4000);
