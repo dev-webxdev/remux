@@ -307,7 +307,7 @@ async function init() {
   loadSystemInfo();
   setTimeout(checkForUpdate, 4000);
   // signal anonyme du jour (version + langue), désactivable dans Réglages
-  if (isTauri()) setTimeout(() => window.__TAURI__.core.invoke('usage_ping', { enabled: settings.usageStats, lang: (navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en' }).catch(() => {}), 6000);
+  if (isTauri) setTimeout(() => window.__TAURI__.core.invoke('usage_ping', { enabled: settings.usageStats, lang: (navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en' }).catch(() => {}), 6000);
 
   const startup = await tryInvoke('take_startup_files', undefined, { context: 'Lecture des fichiers à ouvrir impossible' });
   handleOpenFiles(startup);
@@ -316,7 +316,7 @@ async function init() {
 // Mise à jour automatique : au démarrage, Remux regarde sur GitHub s'il existe une version plus récente,
 // la télécharge en arrière-plan, puis propose de redémarrer. Sinon, elle s'installe à la fermeture.
 async function checkForUpdate() {
-  if (!isTauri()) return;
+  if (!isTauri) return;
   const invoke = window.__TAURI__.core.invoke;
   try {
     const meta = await invoke('check_update');
@@ -335,7 +335,7 @@ function showUpdateBanner(meta) {
     h('div', { class: 'update-logo', 'aria-hidden': 'true' }),
     h('div', { class: 'update-text' },
       h('b', { text: `Remux ${meta.version} est prêt` }),
-      h('span', { text: 'Redémarre maintenant, ou la mise à jour s'installera quand tu fermeras Remux.' })),
+      h('span', { text: "Redémarre maintenant, ou la mise à jour s’installera quand tu fermeras Remux." })),
     h('div', { class: 'update-acts' }, later, now));
   later.onclick = () => el.remove();
   now.onclick = async () => {
