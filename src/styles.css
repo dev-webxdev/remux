@@ -1162,3 +1162,21 @@ kbd { font-family: inherit; color: var(--muted); margin-left: 4px; }
   .hero-title { font-size: 40px; }
   .dropzone { padding: 26px; }
 }
+
+/* Bandeau « mise à jour prête » */
+.update-banner {
+  position: fixed; right: 20px; bottom: 20px; z-index: 60; width: 400px;
+  display: grid; grid-template-columns: 40px 1fr; gap: 12px 14px; align-items: start;
+  padding: 16px 18px; background: #fff; border: 1px solid var(--border); border-radius: 16px;
+  box-shadow: 0 24px 60px -24px rgba(80, 40, 120, .35);
+  animation: update-in .35s cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes update-in { from { opacity: 0; transform: translateY(10px); } }
+.update-logo {
+  width: 40px; height: 40px; border-radius: 11px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='20 30 64 44'%3E%3Cpath d='M27 52 C27 33 46 33 52 52 C58 71 77 71 77 52 C77 33 58 33 52 52 C46 71 27 71 27 52 Z' fill='none' stroke='%23fff' stroke-width='9' stroke-linejoin='round'/%3E%3C/svg%3E") center / 24px no-repeat,
+    linear-gradient(135deg, #FFB38A, #F9A8C9 50%, #B79CF5);
+}
+.update-text { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--text-2); line-height: 1.45; }
+.update-text b { font-size: 14px; font-weight: 600; color: var(--text); }
+.update-acts { grid-column: 2; display: flex; gap: 8px; justify-content: flex-end; }

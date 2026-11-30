@@ -4,6 +4,7 @@ mod ffmpeg;
 mod jobs;
 mod plan;
 mod shellmenu;
+mod update;
 #[cfg(test)]
 mod tests;
 
@@ -186,6 +187,24 @@ async fn install_ffmpeg() -> Result<(), String> {
     }
 }
 
+/// Cherche une nouvelle version sur GitHub (rien n'est téléchargé).
+#[tauri::command]
+async fn check_update(app: AppHandle, pending: State<'_, update::Pending>) -> Result<Option<update::UpdateMeta>, String> {
+    update::check(&app, &pending).await
+}
+
+/// Télécharge la nouvelle version en arrière-plan.
+#[tauri::command]
+async fn download_update(app: AppHandle, pending: State<'_, update::Pending>, ready: State<'_, update::Ready>) -> Result<(), String> {
+    update::download(&app, &pending, &ready).await
+}
+
+/// Applique la version téléchargée (l'appli se ferme, puis se relance si `restart`).
+#[tauri::command]
+fn apply_update(ready: State<'_, update::Ready>, restart: bool) -> Result<(), String> {
+    update::apply(&ready, restart)
+}
+
 fn main() {
     let startup = parse_args(&std::env::args().collect::<Vec<_>>());
 
@@ -200,14 +219,28 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Arc::new(Jobs::default()))
         .manage(Startup(Mutex::new(startup)))
-        .setup(|_| {
+        .manage(update::Pending::default())
+        .manage(update::Ready::default())
+        .setup(|app| {
             // Détection des encodeurs en tâche de fond dès le lancement.
             tauri::async_runtime::spawn(async {
                 ffmpeg::encoders().await;
             });
+            let version = app.package_info().version.to_string();
+            std::thread::spawn(move || update::fix_uninstall_entry(&version));
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Mise à jour téléchargée et pas encore appliquée : installée en silence à la fermeture.
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                let ready = window.state::<update::Ready>();
+                if update::is_ready(&ready) {
+                    let _ = update::apply(&ready, false);
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             get_system_info,
@@ -225,7 +258,10 @@ fn main() {
             set_context_menu,
             reveal,
             take_startup_files,
-            install_ffmpeg
+            install_ffmpeg,
+            check_update,
+            download_update,
+            apply_update
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Remux");

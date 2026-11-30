@@ -305,9 +305,43 @@ async function init() {
   await setupDragDrop();
 
   loadSystemInfo();
+  setTimeout(checkForUpdate, 4000);
 
   const startup = await tryInvoke('take_startup_files', undefined, { context: 'Lecture des fichiers à ouvrir impossible' });
   handleOpenFiles(startup);
+}
+
+// Mise à jour automatique : au démarrage, Remux regarde sur GitHub s'il existe une version plus récente,
+// la télécharge en arrière-plan, puis propose de redémarrer. Sinon, elle s'installe à la fermeture.
+async function checkForUpdate() {
+  if (!isTauri()) return;
+  const invoke = window.__TAURI__.core.invoke;
+  try {
+    const meta = await invoke('check_update');
+    if (!meta) return;
+    await invoke('download_update');
+    showUpdateBanner(meta);
+  } catch (e) {
+    console.warn('Mise à jour :', e);
+  }
+}
+
+function showUpdateBanner(meta) {
+  const later = h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Plus tard' });
+  const now = h('button', { type: 'button', class: 'btn btn-primary btn-sm', text: 'Redémarrer' });
+  const el = h('div', { class: 'update-banner', role: 'status' },
+    h('div', { class: 'update-logo', 'aria-hidden': 'true' }),
+    h('div', { class: 'update-text' },
+      h('b', { text: `Remux ${meta.version} est prêt` }),
+      h('span', { text: 'Redémarre maintenant, ou la mise à jour s'installera quand tu fermeras Remux.' })),
+    h('div', { class: 'update-acts' }, later, now));
+  later.onclick = () => el.remove();
+  now.onclick = async () => {
+    now.disabled = true; now.textContent = 'Redémarrage…';
+    try { await window.__TAURI__.core.invoke('apply_update', { restart: true }); }
+    catch (e) { now.disabled = false; now.textContent = 'Redémarrer'; toast(`Mise à jour impossible : ${errorText(e)}`, 'error'); }
+  };
+  document.body.append(el);
 }
 
 init().catch((e) => {

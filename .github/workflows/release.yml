@@ -53,8 +53,13 @@ jobs:
             installer/src-tauri -> ../../src-tauri/target
       - name: Dépendances
         run: npm ci
-      - name: Compiler l'application
-        run: npx tauri build
+      - name: Compiler l'application (signée, pour les mises à jour automatiques)
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          npx tauri build
+          npx tauri signer sign src-tauri/target/release/remux.exe
       - name: Compiler l'installateur au style de Remux (il contient l'installateur classique et sert aussi à désinstaller)
         shell: pwsh
         run: |
@@ -66,6 +71,10 @@ jobs:
           cargo build --release --manifest-path installer/src-tauri/Cargo.toml
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item src-tauri/target/release/remux-installer.exe "out/Remux-Installer_$v.exe"
+          Copy-Item "src-tauri/target/release/bundle/nsis/Remux_${v}_x64-setup.exe" out/
+          Copy-Item "src-tauri/target/release/bundle/nsis/Remux_${v}_x64-setup.exe.sig" out/
+          Copy-Item src-tauri/target/release/remux.exe out/
+          Copy-Item src-tauri/target/release/remux.exe.sig out/
       - uses: actions/upload-artifact@v4
         with:
           name: release
@@ -99,3 +108,25 @@ jobs:
           [IO.File]::WriteAllText("$PWD/notes.md", "$head`n`n$notes", (New-Object Text.UTF8Encoding $false))
           gh release create $tag $inst --repo $repo --title "Remux $v" --notes-file notes.md --latest
           if ($LASTEXITCODE -ne 0) { throw "Création de la version échouée" }
+          # 2. branche « mises-a-jour » : ce que les applis installées lisent pour se mettre à jour
+          #    (latest.json + exe signé pour le remplacement direct + installateur classique de secours)
+          $asset = "Remux_${v}_x64-setup.exe"
+          $raw = "https://raw.githubusercontent.com/$repo/mises-a-jour"
+          $latest = [ordered]@{
+            version   = $v
+            notes     = $notes
+            pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = @{ "windows-x86_64" = @{ signature = (Get-Content "$asset.sig" -Raw).Trim(); url = "$raw/$asset" } }
+          }
+          New-Item -ItemType Directory maj | Out-Null
+          Copy-Item $asset, remux.exe, remux.exe.sig maj/
+          $latest | ConvertTo-Json -Depth 5 | Set-Content maj/latest.json -Encoding utf8NoBOM
+          Set-Location maj
+          git init -q -b mises-a-jour
+          git config user.name "dev-webxdev"
+          git config user.email "72527796+dev-webxdev@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Mise à jour automatique $v"
+          # une seule version gardée (poussée en force) : la branche ne grossit jamais
+          git push -q --force "https://x-access-token:$env:GH_TOKEN@github.com/$repo.git" mises-a-jour
+          if ($LASTEXITCODE -ne 0) { throw "Envoi des fichiers de mise à jour échoué" }
