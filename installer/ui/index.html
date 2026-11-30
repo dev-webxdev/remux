@@ -144,6 +144,8 @@
     tagline: "Convertis tes vidéos à la vitesse de l'éclair. AVI, MP4, MKV, MOV, GIF, MP3…",
     c1: "Gratuit", c2: "Sans pub ni filigrane", c3: "100 % local", install: "Installer", update: "Mettre à jour",
     installing: "Installation…", updating: "Mise à jour…", seconds: "Ça ne prend que quelques secondes.",
+    ffTitle: "Moteur vidéo…", ffText: "Téléchargement de FFmpeg, le moteur qui fait les conversions (environ 120 Mo, une seule fois).",
+    ffFail: "FFmpeg n’a pas pu être téléchargé. Remux te proposera de l’installer à son ouverture.", ffNeed: "FFmpeg sera téléchargé (environ 120 Mo)",
     ready: "C'est", ready2: "prêt.", readyText: "Remux est installé. Glisse ta première vidéo, c'est déjà converti.",
     open: "Ouvrir Remux", shortcut: "Raccourci ajouté au menu Démarrer", shortcutMenu: "Ajouté au menu Démarrer et au clic droit de l’Explorateur",
     menuOpt: "Ajouter Remux au clic droit de l’Explorateur", menuHint: "Convertir une vidéo sans ouvrir l’appli. Désactivable dans les Réglages.", oops: "Oups", retry: "Réessayer",
@@ -156,6 +158,8 @@
     tagline: "Convert your videos at lightning speed. AVI, MP4, MKV, MOV, GIF, MP3…",
     c1: "Free", c2: "No ads, no watermark", c3: "100% local", install: "Install", update: "Update",
     installing: "Installing…", updating: "Updating…", seconds: "It only takes a few seconds.",
+    ffTitle: "Video engine…", ffText: "Downloading FFmpeg, the engine that does the conversions (about 120 MB, only once).",
+    ffFail: "FFmpeg could not be downloaded. Remux will offer to install it when it opens.", ffNeed: "FFmpeg will be downloaded (about 120 MB)",
     ready: "All", ready2: "set.", readyText: "Remux is installed. Drop your first video: it's already converted.",
     open: "Open Remux", shortcut: "Shortcut added to the Start menu", shortcutMenu: "Added to the Start menu and the File Explorer right-click menu",
     menuOpt: "Add Remux to the File Explorer right-click menu", menuHint: "Convert a video without opening the app. Can be turned off in Settings.", oops: "Oops", retry: "Try again",
@@ -176,6 +180,7 @@
     core: { invoke: (cmd) => cmd === "info" ? Promise.resolve({ version: "1.0.0", installed: false, sizeMb: 1.5, running: false, mode: location.search.includes("uninstall") ? "uninstall" : "install" })
       : cmd === "uninstall" ? new Promise((r) => setTimeout(r, 2500))
       : cmd === "install" ? new Promise((r) => setTimeout(r, 3500)) : Promise.resolve() },
+    event: { listen: () => Promise.resolve() },
     window: { getCurrentWindow: () => ({ minimize() {}, close() {} }) },
   };
   const { invoke } = T.core;
@@ -184,7 +189,13 @@
   const show = (id) => document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("on", s.id === id));
   const ICON_OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const ICON_ERR = '<svg viewBox="0 0 24 24"><path d="M12 6v8M12 18h.01" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>';
-  let busy = false;
+  let busy = false, needsFfmpeg = false;
+  if (T.event) T.event.listen("ffmpeg-progress", (e) => {
+    const { done, total } = e.payload;
+    const p = total ? Math.min(100, (done / total) * 100) : 0;
+    $("bar").style.width = p + "%";
+    $("pct").textContent = total ? `${Math.round(p)} % · ${(done / 1048576).toFixed(0)} / ${(total / 1048576).toFixed(0)} ${TXT.mb}` : `${(done / 1048576).toFixed(0)} ${TXT.mb}`;
+  });
 
   $("min").onclick = () => win.minimize();
   $("close").onclick = () => { if (!busy) win.close(); };
@@ -193,7 +204,12 @@
     if (i.mode === "uninstall") { document.title = TXT.unTitle; show("s-uninstall"); return; }
     // mise à jour : le choix du clic droit a déjà été fait (Réglages de Remux), on n'y touche pas
     if (i.installed) { document.querySelector('#go [data-i="install"]').textContent = TXT.update; $("inst-title").textContent = TXT.updating; $("opt-menu").remove(); }
-    $("meta").textContent = `${TXT.version} ${i.version} · ${i.sizeMb} ${TXT.mb}` + (i.running ? ` · ${TXT.willClose}` : "");
+    needsFfmpeg = !!i.needsFfmpeg;
+    $("meta").textContent = `${TXT.version} ${i.version} · ${i.sizeMb} ${TXT.mb}` + (i.running ? ` · ${TXT.willClose}` : "") + (needsFfmpeg ? ` · ${TXT.ffNeed}` : "");
+  }).catch((e) => {
+    // infos indisponibles : l'installation reste possible, on n'affiche simplement pas la ligne de détails
+    console.error("info", e);
+    $("meta").textContent = "";
   });
 
   function progress(speed) {
@@ -215,6 +231,15 @@
       await invoke("install", { registerMenu: menu });
       document.querySelector('#s-done [data-i="shortcut"]').textContent = menu ? TXT.shortcutMenu : TXT.shortcut;
       clearInterval(tick); await finish();
+      if (needsFfmpeg) {
+        // 2e étape : FFmpeg, avec la vraie progression du téléchargement
+        $("inst-title").textContent = TXT.ffTitle;
+        document.querySelector("#s-install .sub").textContent = TXT.ffText;
+        $("bar").style.transition = "none"; $("bar").style.width = "0%"; $("pct").textContent = "0 %";
+        setTimeout(() => { $("bar").style.transition = ""; }, 50);
+        try { await invoke("install_ffmpeg"); }
+        catch (e) { document.querySelector('#s-done [data-i="readyText"]').textContent = TXT.ffFail; }
+      }
       $("logo").className = "logo done"; $("badge").innerHTML = ICON_OK;
       show("s-done");
     } catch (e) { clearInterval(tick); fail(e); }

@@ -11,6 +11,9 @@ tauri-build = { version = "2", features = [] }
 # custom-protocol : l'interface (dossier ui) est intégrée à l'exécutable
 tauri = { version = "2", features = ["custom-protocol"] }
 serde = { version = "1", features = ["derive"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+sha2 = "0.11.2"
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 
 [profile.release]
 opt-level = "s"

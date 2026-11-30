@@ -1,7 +1,11 @@
 // Installateur (et désinstalleur) de Remux : interface au style de l'appli, installation silencieuse en arrière-plan.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[path = "../../../src-tauri/src/ffdl.rs"]
+mod ffdl;
+
 use serde::Serialize;
+use tauri::Emitter;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -17,8 +21,6 @@ const UNINSTALLER: &str = "Desinstaller Remux.exe";
 const UNINSTALL_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Remux";
 /// Dossier des réglages de l'appli (fenêtre, préférences, historique).
 const DATA_DIR: &str = "com.remux.convertisseur";
-/// Extensions qui reçoivent le sous-menu « Remux » du clic droit (voir src-tauri/src/shellmenu.rs).
-const MENU_EXTS: &[&str] = &[".avi", ".mp4", ".m4v", ".mkv", ".mov", ".webm", ".flv", ".wmv", ".mpg", ".mpeg", ".ts", ".3gp"];
 
 /// Dossier d'installation par défaut (installation silencieuse « utilisateur courant »).
 fn install_dir() -> PathBuf {
@@ -103,6 +105,8 @@ struct Info {
     installed: bool,
     size_mb: f64,
     running: bool,
+    /// FFmpeg absent : l'installateur le téléchargera (environ 120 Mo)
+    needs_ffmpeg: bool,
 }
 
 #[tauri::command]
@@ -113,10 +117,35 @@ fn info() -> Info {
         installed: installed_exe().exists(),
         size_mb: (SETUP.len() as f64 / 1e5).round() / 10.0,
         running: is_running(),
+        needs_ffmpeg: !ffdl::present(&app_dir()),
     }
 }
 
 /// Ferme Remux s'il est ouvert, puis lance l'installateur intégré en mode silencieux.
+#[derive(Serialize, Clone)]
+struct FfmpegProgress {
+    done: u64,
+    total: Option<u64>,
+}
+
+/// Après l'installation : télécharge FFmpeg dans le dossier de Remux s'il n'est pas déjà sur le PC.
+#[tauri::command]
+async fn install_ffmpeg(app: tauri::AppHandle) -> Result<(), String> {
+    let dir = app_dir();
+    if ffdl::present(&dir) {
+        return Ok(());
+    }
+    let last = std::sync::Mutex::new(std::time::Instant::now() - std::time::Duration::from_secs(1));
+    ffdl::install(&dir, |done, total| {
+        let mut l = last.lock().unwrap();
+        if l.elapsed() >= std::time::Duration::from_millis(150) || Some(done) == total {
+            *l = std::time::Instant::now();
+            let _ = app.emit("ffmpeg-progress", FfmpegProgress { done, total });
+        }
+    })
+    .await
+}
+
 #[tauri::command]
 async fn install(register_menu: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -158,9 +187,9 @@ async fn install(register_menu: bool) -> Result<(), String> {
 async fn uninstall(delete_data: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         close_app();
-        for ext in MENU_EXTS {
-            let key = format!(r"HKCU\Software\Classes\SystemFileAssociations\{ext}\shell\Remux");
-            let _ = hidden("reg").args(["delete", &key, "/f"]).output();
+        // le clic droit est retiré par Remux lui-même (une seule liste d'extensions, dans shellmenu.rs)
+        if installed_exe().is_file() {
+            let _ = hidden(&installed_exe().to_string_lossy()).arg("--unregister-menu").status();
         }
         let dir = app_dir();
         let nsis = dir.join("uninstall.exe");
@@ -207,8 +236,12 @@ fn remove_self_later() {
     }
     let Some(dir) = me.parent().map(PathBuf::from) else { return };
     // « rmdir » sans /s : le dossier n'est enlevé que s'il est vide
-    let cmd = format!("ping 127.0.0.1 -n 3 > nul & del /f /q \"{}\" & rmdir \"{}\"", me.display(), dir.display());
-    let _ = hidden("cmd").args(["/C", &cmd]).spawn();
+    // raw_arg : les guillemets doivent arriver tels quels à cmd.exe (args() les échapperait en \" et del échouerait)
+    let cmd = format!("/C ping 127.0.0.1 -n 3 > nul & del /f /q \"{}\" & rmdir \"{}\"", me.display(), dir.display());
+    #[cfg(windows)]
+    {
+        let _ = hidden("cmd").raw_arg(&cmd).spawn();
+    }
 }
 
 #[tauri::command]
@@ -218,7 +251,7 @@ fn launch() -> Result<(), String> {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![info, install, uninstall, launch])
+        .invoke_handler(tauri::generate_handler![info, install, install_ffmpeg, uninstall, launch])
         .build(tauri::generate_context!())
         .expect("erreur au lancement de l'installateur")
         .run(|_, e| {

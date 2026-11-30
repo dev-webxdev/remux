@@ -53,6 +53,25 @@ jobs:
             installer/src-tauri -> ../../src-tauri/target
       - name: Dépendances
         run: npm ci
+      # Garde-fous : une version n'est jamais publiée si l'interface ou l'appli a une erreur
+      # (la 1.0.2 est partie avec une faute de syntaxe JavaScript qui laissait l'écran blanc).
+      - name: Vérifier le JavaScript (syntaxe de chaque module)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force chk | Out-Null
+          $files = @(Get-Item src/app.js) + @(Get-ChildItem src/js/*.js)
+          foreach ($f in $files) {
+            Copy-Item $f.FullName "chk/$($f.BaseName).mjs"
+            node --check "chk/$($f.BaseName).mjs"
+            if ($LASTEXITCODE -ne 0) { throw "Erreur de syntaxe dans $($f.Name)" }
+          }
+          # script de l'installateur (dans la page HTML)
+          $html = Get-Content installer/ui/index.html -Raw
+          $m = [regex]::Matches($html, '(?s)<script>(.*?)</script>')
+          $i = 0; foreach ($s in $m) { $i++; Set-Content "chk/installer-$i.js" $s.Groups[1].Value -Encoding utf8; node --check "chk/installer-$i.js"; if ($LASTEXITCODE -ne 0) { throw "Erreur de syntaxe dans l'installateur" } }
+          Remove-Item -Recurse chk
+      - name: Tests de l'application
+        run: cargo test --release --manifest-path src-tauri/Cargo.toml
       - name: Compiler l'application (signée, pour les mises à jour automatiques)
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

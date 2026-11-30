@@ -3,7 +3,7 @@
 
 use crate::ffmpeg::{self, Encoders};
 use crate::plan::{self, JobOptions, Method, Plan};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -40,6 +40,8 @@ struct Handle {
 
 pub struct Jobs {
     handles: Mutex<HashMap<String, Handle>>,
+    /// Journal des conversions en cours (fichier JSON) : permet de les reprendre si Remux est fermé par erreur.
+    journal: Mutex<Option<PathBuf>>,
     reserved: Mutex<HashSet<PathBuf>>,
     copy_slots: Arc<Semaphore>,
     gpu_slots: Arc<Semaphore>,
@@ -51,6 +53,7 @@ impl Default for Jobs {
         let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
         Jobs {
             handles: Mutex::new(HashMap::new()),
+            journal: Mutex::new(None),
             reserved: Mutex::new(HashSet::new()),
             copy_slots: Arc::new(Semaphore::new(4)),
             gpu_slots: Arc::new(Semaphore::new(2)),
@@ -66,11 +69,82 @@ extern "system" {
     fn NtResumeProcess(handle: isize) -> i32;
 }
 
+#[cfg(windows)]
+#[link(name = "kernel32")]
+extern "system" {
+    fn TerminateProcess(handle: isize, code: u32) -> i32;
+}
+
 fn norm(p: &Path) -> PathBuf {
     PathBuf::from(p.to_string_lossy().to_lowercase())
 }
 
+/// Conversion interrompue (Remux fermé pendant qu'elle tournait), à proposer de reprendre.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Interrupted {
+    pub path: String,
+    pub opts: JobOptions,
+    /// Fichier de sortie à moitié écrit (supprimé au démarrage suivant)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    out: Option<String>,
+}
+
 impl Jobs {
+    /// À appeler au démarrage : fichier du journal dans le dossier de données de l'appli.
+    pub fn set_journal(&self, file: PathBuf) {
+        *self.journal.lock().unwrap() = Some(file);
+    }
+
+    fn journal_edit(&self, f: impl FnOnce(&mut HashMap<String, Interrupted>)) {
+        let guard = self.journal.lock().unwrap();
+        let Some(file) = guard.as_ref() else { return };
+        let mut map: HashMap<String, Interrupted> =
+            std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        f(&mut map);
+        if map.is_empty() {
+            let _ = std::fs::remove_file(file);
+        } else if let Ok(json) = serde_json::to_vec(&map) {
+            if let Some(dir) = file.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let tmp = file.with_extension("tmp");
+            if std::fs::write(&tmp, json).is_ok() {
+                let _ = std::fs::rename(&tmp, file);
+            }
+        }
+    }
+
+    fn journal_start(&self, id: &str, path: &str, opts: &JobOptions, out: &Path) {
+        let e = Interrupted { path: path.into(), opts: opts.clone(), out: Some(out.to_string_lossy().into_owned()) };
+        self.journal_edit(|m| {
+            m.insert(id.to_string(), e);
+        });
+    }
+
+    fn journal_end(&self, id: &str) {
+        self.journal_edit(|m| {
+            m.remove(id);
+        });
+    }
+
+    /// Conversions interrompues lors de la dernière fermeture : supprime leurs fichiers à moitié écrits,
+    /// vide le journal et les renvoie à l'interface (qui propose de les reprendre).
+    pub fn take_interrupted(&self) -> Vec<Interrupted> {
+        let mut out = Vec::new();
+        self.journal_edit(|m| {
+            for (_, mut e) in m.drain() {
+                if let Some(o) = e.out.take() {
+                    let _ = std::fs::remove_file(o);
+                }
+                if Path::new(&e.path).is_file() {
+                    out.push(e);
+                }
+            }
+        });
+        out
+    }
+
     fn register(&self, id: &str) -> Arc<Notify> {
         let mut h = self.handles.lock().unwrap();
         let entry = h.entry(id.to_string()).or_default();
@@ -89,6 +163,27 @@ impl Jobs {
             #[cfg(windows)]
             if let (Some(p), true) = (raw, e.paused) {
                 unsafe { NtSuspendProcess(p as isize) };
+            }
+        }
+    }
+
+    /// Une conversion ou une fusion est-elle en cours (ou en attente) ?
+    pub fn busy(&self) -> bool {
+        !self.handles.lock().unwrap().is_empty()
+    }
+
+    /// Arrête tous les FFmpeg lancés (avant une fermeture brutale de l'appli, sinon ils continueraient seuls).
+    pub fn kill_all(&self) {
+        let h = self.handles.lock().unwrap();
+        for e in h.values() {
+            #[cfg(windows)]
+            if let Some(p) = e.process {
+                unsafe {
+                    if e.paused {
+                        NtResumeProcess(p as isize);
+                    }
+                    TerminateProcess(p as isize, 1);
+                }
             }
         }
     }
@@ -269,6 +364,8 @@ fn emit_done(app: &AppHandle, id: &str) {
 pub async fn start_job(app: AppHandle, jobs: Arc<Jobs>, id: String, path: String, opts: JobOptions) -> Result<JobResult, String> {
     let cancel = jobs.register(&id);
     let result = start_job_inner(&app, &jobs, &id, &path, opts, &cancel).await;
+    // terminée, ratée ou annulée : plus rien à reprendre
+    jobs.journal_end(&id);
     jobs.finish(&id);
     result
 }
@@ -284,6 +381,7 @@ async fn start_job_inner(
     let info = ffmpeg::probe(path).await?;
     let enc = ffmpeg::encoders().await;
     let mut plan = jobs.plan_reserved(&info, &opts, &enc)?;
+    jobs.journal_start(id, path, &opts, Path::new(&plan.out_path));
 
     let Some(permit) = acquire(jobs.slots(plan.method), cancel).await else {
         jobs.release(&plan.out_path);
@@ -302,33 +400,48 @@ async fn start_job_inner(
     let mut res = run_ffmpeg(app, jobs, id, &plan.args, plan.out_duration, cancel).await;
     drop(permit);
 
-    // La carte graphique a refusé ? On recommence avec le processeur.
-    if plan.method == Method::Gpu && matches!(&res, Err(e) if e != "cancelled") {
+    let failed = |r: &Result<(), String>| matches!(r, Err(e) if e != "cancelled");
+    let to_ffmpeg_aac = |args: &mut Vec<String>| {
+        for a in args.iter_mut().filter(|a| *a == "aac_mf") {
+            *a = "aac".into();
+        }
+    };
+
+    // 1. L'encodeur AAC de Windows a refusé (débit ou nombre de canaux) ? Même méthode, avec l'AAC de FFmpeg.
+    let mut aac_fallback = false;
+    if failed(&res) && plan.args.iter().any(|a| a == "aac_mf") {
+        aac_fallback = true;
+        let _ = std::fs::remove_file(&plan.out_path);
+        to_ffmpeg_aac(&mut plan.args);
+        res = match acquire(jobs.slots(plan.method), cancel).await {
+            Some(p) => {
+                let r = run_ffmpeg(app, jobs, id, &plan.args, plan.out_duration, cancel).await;
+                drop(p);
+                r
+            }
+            None => Err("cancelled".into()),
+        };
+    }
+
+    // 2. La carte graphique a refusé ? On recommence avec le processeur.
+    if failed(&res) && plan.method == Method::Gpu {
         let _ = std::fs::remove_file(&plan.out_path);
         jobs.release(&plan.out_path);
         let mut cpu = opts.clone();
         cpu.cpu_only = true;
         plan = jobs.plan_reserved(&info, &cpu, &enc)?;
-        if let Some(p) = acquire(jobs.slots(plan.method), cancel).await {
-            res = run_ffmpeg(app, jobs, id, &plan.args, plan.out_duration, cancel).await;
-            drop(p);
-        } else {
-            res = Err("cancelled".into());
+        jobs.journal_start(id, path, &opts, Path::new(&plan.out_path));
+        if aac_fallback {
+            to_ffmpeg_aac(&mut plan.args);
         }
-    }
-
-    // L'encodeur AAC de Windows a refusé (débit ou nombre de canaux non pris en charge) ? On recommence avec celui de FFmpeg.
-    if plan.args.iter().any(|a| a == "aac_mf") && matches!(&res, Err(e) if e != "cancelled") {
-        let _ = std::fs::remove_file(&plan.out_path);
-        for a in plan.args.iter_mut().filter(|a| *a == "aac_mf") {
-            *a = "aac".into();
-        }
-        if let Some(p) = acquire(jobs.slots(plan.method), cancel).await {
-            res = run_ffmpeg(app, jobs, id, &plan.args, plan.out_duration, cancel).await;
-            drop(p);
-        } else {
-            res = Err("cancelled".into());
-        }
+        res = match acquire(jobs.slots(plan.method), cancel).await {
+            Some(p) => {
+                let r = run_ffmpeg(app, jobs, id, &plan.args, plan.out_duration, cancel).await;
+                drop(p);
+                r
+            }
+            None => Err("cancelled".into()),
+        };
     }
 
     jobs.release(&plan.out_path);
@@ -421,9 +534,11 @@ fn concat_escape(p: &str) -> String {
 
 pub async fn start_merge(app: AppHandle, jobs: Arc<Jobs>, id: String, paths: Vec<String>, out_path: String) -> Result<JobResult, String> {
     let cancel = jobs.register(&id);
+    // un fichier déjà là n'est jamais supprimé en cas d'échec : seulement celui que la fusion a créé
+    let existed = Path::new(&out_path).exists();
     let r = merge_inner(&app, &jobs, &id, &paths, &out_path, &cancel).await;
     jobs.finish(&id);
-    if r.is_err() {
+    if r.is_err() && !existed {
         let _ = std::fs::remove_file(&out_path);
     }
     r
@@ -433,7 +548,11 @@ async fn merge_inner(app: &AppHandle, jobs: &Arc<Jobs>, id: &str, paths: &[Strin
     if paths.len() < 2 {
         return Err("Ajoute au moins deux clips.".into());
     }
-    if paths.iter().any(|p| p.eq_ignore_ascii_case(out_path)) {
+    let same = |a: &str, b: &str| match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => a.eq_ignore_ascii_case(b),
+    };
+    if paths.iter().any(|p| same(p, out_path)) {
         return Err("Le fichier de sortie ne peut pas être l'un des clips.".into());
     }
     let infos = probe_all(paths).await?;

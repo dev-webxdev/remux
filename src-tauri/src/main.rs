@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ffdl;
 mod ffmpeg;
 mod jobs;
 mod plan;
@@ -154,6 +155,10 @@ fn set_context_menu(enabled: bool) -> Result<(), String> {
 
 #[tauri::command]
 fn reveal(path: String) -> Result<(), String> {
+    // chemin passé tel quel à explorer : jamais de guillemet, et seulement un fichier ou dossier qui existe
+    if path.contains('"') || !Path::new(&path).exists() {
+        return Err("Fichier introuvable.".into());
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -170,22 +175,21 @@ fn take_startup_files(state: State<'_, Startup>) -> Option<OpenFiles> {
     state.0.lock().unwrap().take()
 }
 
-/// Installe FFmpeg avec winget (action lancée par l'utilisateur depuis l'application).
+/// Télécharge FFmpeg dans le dossier de Remux (bouton de l’accueil quand FFmpeg manque).
 #[tauri::command]
-async fn install_ffmpeg() -> Result<(), String> {
-    let status = tokio::process::Command::new("winget")
-        .args([
-            "install", "--id", "Gyan.FFmpeg", "-e", "--silent",
-            "--accept-source-agreements", "--accept-package-agreements",
-        ])
-        .status()
-        .await
-        .map_err(|e| format!("winget est introuvable : {e}"))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err("L'installation de FFmpeg a échoué.".into())
-    }
+async fn install_ffmpeg(app: AppHandle) -> Result<(), String> {
+    // dans le dossier de Remux (bin\) : pas de winget, pas de fenêtre de commande, enlevé à la désinstallation
+    let dir = std::env::current_exe().map_err(|e| e.to_string())?.parent().map(Path::to_path_buf).ok_or("dossier de Remux introuvable")?;
+    let last = Mutex::new(std::time::Instant::now() - std::time::Duration::from_secs(1));
+    ffdl::install(&dir, |done, total| {
+        let mut l = last.lock().unwrap();
+        if l.elapsed() >= std::time::Duration::from_millis(150) {
+            *l = std::time::Instant::now();
+            let pct = total.map(|t| (done as f64 / t as f64 * 100.0).round() as u32);
+            let _ = app.emit("ffmpeg-progress", pct);
+        }
+    })
+    .await
 }
 
 /// Signal anonyme du jour (version + langue), si l'option « Statistiques anonymes » est active.
@@ -194,6 +198,12 @@ async fn usage_ping(app: AppHandle, enabled: bool, lang: String) {
     let Ok(dir) = app.path().app_data_dir() else { return };
     let version = app.package_info().version.to_string();
     usage::ping(&dir, enabled, &version, &lang).await;
+}
+
+/// Conversions interrompues à la dernière fermeture (fichiers à moitié écrits déjà supprimés).
+#[tauri::command]
+fn take_interrupted(jobs: State<'_, Arc<Jobs>>) -> Vec<jobs::Interrupted> {
+    jobs.take_interrupted()
 }
 
 /// Cherche une nouvelle version sur GitHub (rien n'est téléchargé).
@@ -210,7 +220,10 @@ async fn download_update(app: AppHandle, pending: State<'_, update::Pending>, re
 
 /// Applique la version téléchargée (l'appli se ferme, puis se relance si `restart`).
 #[tauri::command]
-fn apply_update(ready: State<'_, update::Ready>, restart: bool) -> Result<(), String> {
+fn apply_update(ready: State<'_, update::Ready>, jobs: State<'_, Arc<Jobs>>, restart: bool) -> Result<(), String> {
+    if jobs.busy() {
+        return Err("Des conversions sont en cours : la mise à jour s'installera quand tu fermeras Remux.".into());
+    }
     update::apply(&ready, restart)
 }
 
@@ -218,6 +231,11 @@ fn main() {
     // Lancé par l'installateur après une première installation : ajoute le sous-menu du clic droit, sans ouvrir de fenêtre.
     if std::env::args().any(|a| a == "--register-menu") {
         let _ = shellmenu::set_enabled(true);
+        return;
+    }
+    // Lancé par le désinstalleur : retire le sous-menu du clic droit.
+    if std::env::args().any(|a| a == "--unregister-menu") {
+        let _ = shellmenu::set_enabled(false);
         return;
     }
     let startup = parse_args(&std::env::args().collect::<Vec<_>>());
@@ -239,6 +257,9 @@ fn main() {
         .manage(update::Pending::default())
         .manage(update::Ready::default())
         .setup(|app| {
+            if let Ok(dir) = app.path().app_data_dir() {
+                app.state::<Arc<Jobs>>().set_journal(dir.join("conversions-en-cours.json"));
+            }
             // Détection des encodeurs en tâche de fond dès le lancement.
             tauri::async_runtime::spawn(async {
                 ffmpeg::encoders().await;
@@ -250,6 +271,9 @@ fn main() {
         .on_window_event(|window, event| {
             // Mise à jour téléchargée et pas encore appliquée : installée en silence à la fermeture.
             if let tauri::WindowEvent::CloseRequested { .. } = event {
+                // l'appli quitte sans passer par les destructeurs : on arrête les FFmpeg en cours, sinon ils
+                // continueraient seuls (les conversions interrompues reprennent au prochain lancement)
+                window.state::<Arc<Jobs>>().kill_all();
                 let ready = window.state::<update::Ready>();
                 if update::is_ready(&ready) {
                     let _ = update::apply(&ready, false);
@@ -276,7 +300,8 @@ fn main() {
             check_update,
             download_update,
             apply_update,
-            usage_ping
+            usage_ping,
+            take_interrupted
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Remux");

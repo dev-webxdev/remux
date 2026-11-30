@@ -1,8 +1,8 @@
 // Écran Fusionner : liste ordonnée de clips, vérification, fusion.
 
 import {
-  h, $, icon, setText, toast, invoke, tryInvoke, errorText, pickFiles, pickSavePath,
-  fmtBytes, fmtDuration, fmtShortClock, fmtNumber, plural, basename, dirname, extname, stem, joinPath,
+  h, $, icon, setText, toast, invoke, tryInvoke, errorText, pickFiles, pickSavePath, reveal, readProgress, jobResult,
+  fmtBytes, fmtDuration, fmtShortClock, fmtNumber, fmtSpeed, plural, basename, dirname, extname, stem, joinPath,
   samePath, runLimited, newId,
 } from './util.js';
 import { system, gpuEncoderActive, METHOD_BADGES, codecLabel, resolutionLabel, on } from './state.js';
@@ -27,6 +27,8 @@ let adding = 0;
 const els = {};
 
 const isRunning = () => !!(job && job.state === 'running');
+/** Une fusion est en cours (pour avertir avant de fermer ou de redémarrer). */
+export const isMergeRunning = isRunning;
 const readyClips = () => clips.filter((c) => c.info);
 const anyProbing = () => clips.some((c) => c.probing);
 
@@ -237,8 +239,13 @@ function endDrag() {
   drag = null;
   row.classList.remove('dragging');
   if (!moved) return;
+  // Ordre de l'écran ; un clip ajouté pendant le glisser (absent de l'écran) garde sa place relative, à la fin.
   const order = Array.from(els.list.children).map((r) => r.dataset.id);
-  clips.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const rank = new Map(clips.map((c, i) => {
+    const pos = order.indexOf(c.id);
+    return [c.id, pos >= 0 ? pos : order.length + i];
+  }));
+  clips.sort((a, b) => rank.get(a.id) - rank.get(b.id));
   afterChange();
 }
 
@@ -334,14 +341,10 @@ async function startMerge() {
   job = j;
   render();
   try {
-    const res = (await invoke('start_merge', { id: j.id, paths: ready.map((c) => c.path), outPath })) || {};
+    const res = await invoke('start_merge', { id: j.id, paths: ready.map((c) => c.path), outPath });
     j.state = 'done';
     j.pct = 100;
-    j.result = {
-      outPath: res.outPath || outPath,
-      seconds: Number.isFinite(res.seconds) ? res.seconds : (performance.now() - j.startedAt) / 1000,
-      bytes: Number.isFinite(res.bytes) ? res.bytes : null,
-    };
+    j.result = jobResult(res, outPath, j.startedAt);
     addHistory({
       outPath: j.result.outPath,
       srcName: plural(ready.length, 'clip'),
@@ -377,13 +380,11 @@ async function cancelMerge() {
 export function onMergeProgress(p) {
   if (!job || !p || p.id !== job.id) return false;
   if (job.state !== 'running') return true;
-  const pct = Number(p.pct);
-  const speed = Number(p.speed);
-  const eta = p.etaSeconds == null ? null : Number(p.etaSeconds);
+  const { pct, speed, eta } = readProgress(p);
   job.started = true;
-  if (Number.isFinite(pct)) job.pct = Math.min(100, Math.max(0, pct));
-  job.speed = Number.isFinite(speed) && speed > 0 ? speed : 0;
-  job.eta = Number.isFinite(eta) && eta >= 0 ? eta : null;
+  if (pct != null) job.pct = pct;
+  job.speed = speed;
+  job.eta = eta;
   renderProgress();
   return true;
 }
@@ -550,7 +551,7 @@ function renderProgress() {
   if (j.state === 'running') {
     setText(els.progressTitle, j.cancelling ? 'Annulation…' : 'Fusion en cours');
     const parts = [];
-    if (j.speed > 0) parts.push(`×${fmtNumber(j.speed, j.speed >= 10 ? 0 : 1)}`);
+    if (j.speed > 0) parts.push(`×${fmtSpeed(j.speed)}`);
     if (j.eta != null) parts.push(`reste ${fmtDuration(j.eta)}`);
     setText(els.progressStatus, j.started ? (parts.join(' · ') || 'Fusion…') : 'Démarrage…');
     actions.push(h('button', { type: 'button', class: 'btn btn-ghost btn-sm', disabled: !!j.cancelling, onclick: cancelMerge }, 'Annuler'));
@@ -560,7 +561,7 @@ function renderProgress() {
     setText(els.progressStatus, `Terminé en ${fmtDuration(r.seconds)}${Number.isFinite(r.bytes) ? ` · ${fmtBytes(r.bytes)}` : ''}`);
     actions.push(h('button', {
       type: 'button', class: 'btn btn-primary btn-sm',
-      onclick: () => tryInvoke('reveal', { path: r.outPath }, { context: 'Impossible d\'afficher le fichier' }),
+      onclick: () => reveal(r.outPath),
     }, 'Afficher'));
     actions.push(h('button', {
       type: 'button', class: 'btn btn-ghost btn-sm',

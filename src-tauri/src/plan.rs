@@ -5,7 +5,7 @@ use crate::ffmpeg::{vendor_label, Encoders, MediaInfo};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Deserialize, Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Trim {
     pub start: f64,
@@ -14,7 +14,7 @@ pub struct Trim {
     pub precise: bool,
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Deserialize, Serialize, Clone, Debug)]
 pub struct Crop {
     pub w: u32,
     pub h: u32,
@@ -32,7 +32,7 @@ fn yes() -> bool {
     true
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Deserialize, Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct JobOptions {
     pub format: String,

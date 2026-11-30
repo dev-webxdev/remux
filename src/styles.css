@@ -1180,3 +1180,40 @@ kbd { font-family: inherit; color: var(--muted); margin-left: 4px; }
 .update-text { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--text-2); line-height: 1.45; }
 .update-text b { font-size: 14px; font-weight: 600; color: var(--text); }
 .update-acts { grid-column: 2; display: flex; gap: 8px; justify-content: flex-end; }
+
+/* Confirmation dans l'interface (fermeture pendant une conversion) */
+.confirm-overlay {
+  position: fixed; inset: 0; z-index: 70;
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+  background: rgba(15, 15, 18, .28);
+  animation: update-in .2s ease-out;
+}
+.confirm-box {
+  width: min(420px, 100%);
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 20px 20px 16px; background: #fff; border: 1px solid var(--border); border-radius: 16px;
+  box-shadow: 0 24px 60px -24px rgba(80, 40, 120, .45);
+}
+.confirm-title { font-size: 15px; font-weight: 600; color: var(--text); }
+.confirm-text { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.confirm-acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+
+/* Échec du démarrage (affiché par boot.js) */
+.boot-error {
+  position: fixed; inset: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+  background: var(--bg-content, #FCFCFB);
+}
+.boot-error-box {
+  width: min(480px, 100%);
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 24px; background: #fff; border: 1px solid var(--border, #EDEDEF); border-radius: 16px;
+  box-shadow: 0 24px 60px -24px rgba(80, 40, 120, .35);
+  font-size: 13px; line-height: 1.5; color: var(--text-2, #5E5E66);
+}
+.boot-error-box b { font-size: 16px; color: var(--text, #0F0F12); }
+.boot-error-box code {
+  display: block; padding: 8px 10px; border-radius: 8px; background: var(--hover, #F4F4F5);
+  font-size: 11px; white-space: pre-wrap; word-break: break-word; max-height: 140px; overflow: auto;
+}
+.boot-error-box button { align-self: flex-end; }

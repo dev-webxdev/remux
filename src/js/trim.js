@@ -1,11 +1,11 @@
 // Écran Couper / rogner : aperçu image par image, bande chronologique, rognage.
 
 import {
-  h, $, setText, toast, invoke, errorText, pickFiles, isEditable as isEditableEl,
-  fmtClock, fmtShortClock, fmtDuration, parseClock, clamp, samePath,
+  h, $, ICONS, setText, toast, invoke, errorText, pickFiles, isTextField,
+  fmtClock, fmtShortClock, fmtDuration, parseClock, clamp,
 } from './util.js';
 import { on, ui, gpuEncoderActive, sourceLine } from './state.js';
-import { queue, addFiles, editableItems, isEditable, applyEdits } from './queue.js';
+import { queue, addFilesOrExisting, editableItems, isEditable, applyEdits } from './queue.js';
 
 const STRIP_COUNT = 16;
 const MIN_LEN = 0.1;
@@ -23,8 +23,8 @@ const RATIOS = [
   { id: '21:9', label: '21:9', r: 21 / 9 },
 ];
 
-const PLAY_D = 'M8 5v14l11-7z';
-const PAUSE_D = 'M6 5h4v14H6zM14 5h4v14h-4z';
+const PLAY_D = ICONS.play;
+const PAUSE_D = ICONS.pause;
 
 let item = null;
 let waitingItem = null;
@@ -128,9 +128,7 @@ async function chooseVideo() {
   els.choose.disabled = true;
   setText(els.choose, 'Ouverture…');
   try {
-    let fresh = await addFiles([path]);
-    if (!fresh.length) fresh = queue.filter((i) => samePath(i.path, path));
-    const it = fresh[0];
+    const it = (await addFilesOrExisting([path]))[0];
     if (!it) return;
     if (it.state === 'error') {
       toast(it.error || `Impossible de lire ${it.name}.`, 'error');
@@ -781,7 +779,7 @@ export function initTrim() {
   // Raccourcis clavier I / O / espace
   document.addEventListener('keydown', (e) => {
     if (ui.current !== 'trim' || !item || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
-    if (isEditableEl(e.target)) return;
+    if (isTextField(e.target)) return;
     const k = e.key.toLowerCase();
     if (k === 'i') { e.preventDefault(); setInAtHead(); }
     else if (k === 'o') { e.preventDefault(); setOutAtHead(); }

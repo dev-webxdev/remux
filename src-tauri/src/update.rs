@@ -134,8 +134,11 @@ fn swap_exe(bytes: &[u8]) -> std::io::Result<std::path::PathBuf> {
     Ok(exe)
 }
 
-fn hidden_powershell(script: &str) {
+/// Lance un petit script PowerShell invisible. Le chemin de l'exe passe par une variable d'environnement
+/// (REMUX_EXE), jamais dans le texte du script : aucun caractère du chemin ne peut casser le script.
+fn hidden_powershell(script: &str, exe: &std::path::Path) {
     let mut c = std::process::Command::new("powershell");
+    c.env("REMUX_EXE", exe);
     c.args(["-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-Command", script]);
     #[cfg(windows)]
     {
@@ -153,8 +156,7 @@ pub fn apply(ready: &Ready, restart: bool) -> Res<()> {
         Downloaded::Exe(bytes) => {
             let exe = swap_exe(&bytes).map_err(|e| e.to_string())?;
             if restart {
-                let exe = exe.to_string_lossy().replace('\'', "''");
-                hidden_powershell(&format!("Start-Sleep -Milliseconds 1200; Start-Process -FilePath '{exe}'"));
+                hidden_powershell("Start-Sleep -Milliseconds 1200; Start-Process -FilePath $env:REMUX_EXE", &exe);
             }
             std::process::exit(0);
         }
@@ -162,10 +164,10 @@ pub fn apply(ready: &Ready, restart: bool) -> Res<()> {
             if restart {
                 // attend que l'installateur ait remplacé l'appli, puis la relance
                 if let Ok(exe) = std::env::current_exe() {
-                    let exe = exe.to_string_lossy().replace('\'', "''");
-                    hidden_powershell(&format!(
-                        "$exe='{exe}'; $t0=(Get-Item -LiteralPath $exe).LastWriteTime; for($i=0;$i -lt 180;$i++){{ Start-Sleep -Milliseconds 700; try {{ if ((Get-Item -LiteralPath $exe).LastWriteTime -ne $t0) {{ Start-Sleep 2; Start-Process -FilePath $exe; break }} }} catch {{}} }}"
-                    ));
+                    hidden_powershell(
+                        "$exe=$env:REMUX_EXE; $t0=(Get-Item -LiteralPath $exe).LastWriteTime; for($i=0;$i -lt 180;$i++){ Start-Sleep -Milliseconds 700; try { if ((Get-Item -LiteralPath $exe).LastWriteTime -ne $t0) { Start-Sleep 2; Start-Process -FilePath $exe; break } } catch {} }",
+                        &exe,
+                    );
                 }
             }
             u.install(bytes).map_err(|e| e.to_string())
@@ -186,6 +188,15 @@ pub fn fix_uninstall_entry(version: &str) {
     // seulement pour une installation existante (jamais une fiche créée par un exe lancé ailleurs)
     let Ok(loc) = key.get_value::<String, _>("InstallLocation") else { return };
     let dir = std::path::PathBuf::from(loc.trim().trim_matches('"'));
+    // seulement la copie installée (jamais une ancienne copie lancée depuis un autre dossier)
+    let here = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf()));
+    let same = match (here.and_then(|h| std::fs::canonicalize(h).ok()), std::fs::canonicalize(&dir).ok()) {
+        (Some(a), Some(b)) => a == b,
+        _ => false,
+    };
+    if !same {
+        return;
+    }
     let _ = key.set_value("DisplayVersion", &version);
     let ours = dir.join("Desinstaller Remux.exe");
     if ours.is_file() {

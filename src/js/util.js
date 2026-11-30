@@ -34,6 +34,34 @@ export async function tryInvoke(cmd, args, { context = '', fallback = null, sile
   }
 }
 
+/** Affiche un fichier dans l'Explorateur (erreur en notification). */
+export function reveal(path) {
+  if (!path) return Promise.resolve(null);
+  return tryInvoke('reveal', { path }, { context: 'Impossible d\'afficher le fichier' });
+}
+
+/** Lit un événement job-progress : { pct, speed, eta } (valeurs invalides → null / 0). */
+export function readProgress(p) {
+  const pct = Number(p.pct);
+  const speed = Number(p.speed);
+  const eta = p.etaSeconds == null ? null : Number(p.etaSeconds);
+  return {
+    pct: Number.isFinite(pct) ? clamp(pct, 0, 100) : null,
+    speed: Number.isFinite(speed) && speed > 0 ? speed : 0,
+    eta: Number.isFinite(eta) && eta >= 0 ? eta : null,
+  };
+}
+
+/** Normalise le résultat de start_job / start_merge. */
+export function jobResult(res, fallbackOutPath, startedAt) {
+  const r = res || {};
+  return {
+    outPath: r.outPath || fallbackOutPath || '',
+    seconds: Number.isFinite(r.seconds) ? r.seconds : (performance.now() - startedAt) / 1000,
+    bytes: Number.isFinite(r.bytes) ? r.bytes : null,
+  };
+}
+
 export async function listen(eventName, handler) {
   if (!isTauri || !TAURI.event) return () => {};
   try {
@@ -112,8 +140,8 @@ export async function pickSavePath({ defaultPath, filters, title } = {}) {
 
 const TOAST_ICONS = {
   error: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8v5M12 16v.01',
-  info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8v.01',
-  success: 'M5 12l5 5L20 7',
+  info: 'info',
+  success: 'check',
 };
 
 export function toast(message, kind = 'error', timeout) {
@@ -122,7 +150,9 @@ export function toast(message, kind = 'error', timeout) {
   if (kind === 'error') console.error(message);
 
   const el = h('div', { class: `toast toast-${kind}`, role: kind === 'error' ? 'alert' : 'status' },
-    icon(TOAST_ICONS[kind] || TOAST_ICONS.info, { size: 16, cls: 'toast-icon', raw: true }),
+    kind === 'error'
+      ? icon(TOAST_ICONS.error, { size: 16, cls: 'toast-icon', raw: true })
+      : icon(TOAST_ICONS[kind] || TOAST_ICONS.info, { size: 16, cls: 'toast-icon' }),
     h('span', { class: 'toast-msg', text: message }),
   );
   let timer = 0;
@@ -144,6 +174,11 @@ export function toast(message, kind = 'error', timeout) {
 
 /* -------------------------------------------------------------------- DOM */
 
+const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 'srcdoc', 'data']);
+// Espaces et caractères de contrôle ignorés par le navigateur avant le schéma.
+// eslint-disable-next-line no-control-regex
+const UNSAFE_URL = /^[\u0000- ]*(javascript|vbscript|data:text\/html)/i;
+
 /**
  * Crée un élément. Les valeurs `null`, `undefined` et `false` sont ignorées :
  * pour les attributs ARIA booléens, passer des chaînes ('true' / 'false').
@@ -157,8 +192,13 @@ export function h(tag, props, ...children) {
       else if (k === 'text') el.textContent = v;
       else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
       else if (k === 'dataset') Object.assign(el.dataset, v);
-      else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
-      else if (v === true) el.setAttribute(k, '');
+      else if (/^on/i.test(k)) {
+        // Jamais d'attribut on* : seulement des fonctions, en écouteurs.
+        if (typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
+        else console.warn(`h() : ${k} ignoré (fonction attendue)`);
+      } else if (URL_ATTRS.has(k.toLowerCase()) && UNSAFE_URL.test(String(v))) {
+        console.warn(`h() : ${k} ignoré (URL non autorisée)`);
+      } else if (v === true) el.setAttribute(k, '');
       else el.setAttribute(k, String(v));
     }
   }
@@ -176,7 +216,8 @@ export function setText(el, text) {
   if (el && el.textContent !== text) el.textContent = text;
 }
 
-export function isEditable(el) {
+/** Champ de saisie (input, textarea, select, contenteditable). */
+export function isTextField(el) {
   if (!el || !(el instanceof Element)) return false;
   return el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
 }
@@ -242,6 +283,9 @@ export function fmtNumber(x, maxDec = 1, minDec = 0) {
   if (!Number.isFinite(x)) return '–';
   return nf(minDec, maxDec).format(x);
 }
+
+/** Vitesse de conversion : « 14 » ou « 1,5 » (sans le ×). */
+export const fmtSpeed = (x) => fmtNumber(x, x >= 10 ? 0 : 1);
 
 /** 1,4 Go · 612 Mo · 8,5 Mo · 340 Ko */
 export function fmtBytes(bytes) {

@@ -1,11 +1,11 @@
 // File d'attente : ajout, analyse, planification, exécution, statistiques.
 
 import {
-  h, $, icon, setText, toast, invoke, tryInvoke, errorText, pickFiles, pickFolder,
-  fmtBytes, fmtDuration, fmtNumber, fmtTimeOfDay, plural, basename, extname, runLimited, newId,
+  h, $, icon, ICONS, setText, toast, invoke, tryInvoke, errorText, pickFiles, pickFolder, reveal, readProgress, jobResult,
+  fmtBytes, fmtDuration, fmtSpeed, fmtTimeOfDay, plural, basename, extname, samePath, runLimited, newId,
 } from './util.js';
 import {
-  settings, updateSettings, on, emit, ui, system, FORMAT_PILLS, LIMITS, METHOD_BADGES, sourceLine,
+  settings, updateSettings, on, emit, ui, system, FORMATS, FORMAT_PILLS, PRESETS, LIMITS, METHOD_BADGES, sourceLine,
 } from './state.js';
 import { addHistory } from './history.js';
 
@@ -50,16 +50,36 @@ export function baseOpts() {
   };
 }
 
+/** Réglages qui changent le plan d'un élément (les autres ne le replanifient pas). */
+const PLAN_KEYS = ['format', 'preset', 'limitMb', 'keepSubs', 'overwrite', 'outDir', 'cpuOnly'];
+const OVERRIDE_KEYS = PLAN_KEYS;
+
+/** Garde seulement les options par élément valides (clic droit, reprise après fermeture). */
+function cleanOverrides(raw) {
+  const o = {};
+  if (!raw || typeof raw !== 'object') return o;
+  if (FORMATS.includes(raw.format)) o.format = raw.format;
+  if (PRESETS.includes(raw.preset)) o.preset = raw.preset;
+  if (Number.isFinite(raw.limitMb) && raw.limitMb > 0) o.limitMb = raw.limitMb;
+  for (const k of ['keepSubs', 'overwrite', 'cpuOnly']) if (typeof raw[k] === 'boolean') o[k] = raw[k];
+  if (typeof raw.outDir === 'string' && raw.outDir.trim()) o.outDir = raw.outDir;
+  else if (raw.outDir === null && 'outDir' in raw) o.outDir = null;
+  return o;
+}
+
 function itemOpts(item) {
-  return { ...baseOpts(), trim: item.trim || null, crop: item.crop || null };
+  const opts = { ...baseOpts() };
+  for (const k of OVERRIDE_KEYS) if (item.overrides && Object.hasOwn(item.overrides, k)) opts[k] = item.overrides[k];
+  return { ...opts, trim: item.trim || null, crop: item.crop || null };
 }
 
 /* ========================================================== Ajout / analyse */
 
-function createItem(path) {
+function createItem(path, { overrides = null, trim = null, crop = null } = {}) {
   return {
     id: newId('j'),
     path,
+    overrides,
     name: basename(path),
     info: null,
     plan: null,
@@ -76,17 +96,32 @@ function createItem(path) {
     error: null,
     result: null,
     runFormat: null,
-    trim: null,
-    crop: null,
+    trim,
+    crop,
     color: DOT_COLORS[colorIdx++ % DOT_COLORS.length],
   };
+}
+
+function validTrim(t) {
+  if (!t || typeof t !== 'object') return null;
+  const start = Number(t.start);
+  const end = Number(t.end);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return null;
+  return { start, end, precise: !!t.precise };
+}
+
+function validCrop(c) {
+  if (!c || typeof c !== 'object') return null;
+  const v = ['w', 'h', 'x', 'y'].map((k) => Number(c[k]));
+  if (!v.every((n) => Number.isInteger(n) && n >= 0) || !v[0] || !v[1]) return null;
+  return { w: v[0], h: v[1], x: v[2], y: v[3] };
 }
 
 /**
  * Ajoute des fichiers / dossiers à la file. Résout avec les nouveaux éléments
  * une fois analysés et planifiés.
  */
-export async function addFiles(rawPaths, { autoStart = false } = {}) {
+export async function addFiles(rawPaths, { autoStart = false, overrides = null } = {}) {
   const paths = (rawPaths || []).filter((p) => typeof p === 'string' && p);
   if (!paths.length) return [];
 
@@ -96,24 +131,60 @@ export async function addFiles(rawPaths, { autoStart = false } = {}) {
     toast('Aucun fichier vidéo ou audio pris en charge dans ta sélection.', 'info');
     return [];
   }
+  const ov = cleanOverrides(overrides);
+  return enqueue(expanded.map((path) => ({ path, overrides: Object.keys(ov).length ? ov : null })), { autoStart });
+}
 
-  const taken = new Set(queue.filter((i) => isWaiting(i) || isActive(i)).map((i) => i.path.toLowerCase()));
+/**
+ * Remet dans la file les conversions interrompues à la fermeture (take_interrupted),
+ * avec leurs options d'origine, et les relance. Renvoie les éléments ajoutés.
+ */
+export async function addInterrupted(list) {
+  const entries = (Array.isArray(list) ? list : [])
+    .filter((e) => e && typeof e.path === 'string' && e.path)
+    .map((e) => {
+      const ov = cleanOverrides(e.opts);
+      return {
+        path: e.path,
+        overrides: Object.keys(ov).length ? ov : null,
+        trim: validTrim(e.opts && e.opts.trim),
+        crop: validCrop(e.opts && e.opts.crop),
+      };
+    });
+  if (!entries.length) return [];
+  return enqueue(entries, { autoStart: true, quietDuplicates: true });
+}
+
+/** Ajoute des chemins déjà développés ; ne démarre (autoStart) que ces nouveaux éléments. */
+async function enqueue(entries, { autoStart = false, quietDuplicates = false } = {}) {
+  const taken = new Set(queue.filter((i) => isWaiting(i) || isActive(i)).map((i) => normPath(i.path)));
   const fresh = [];
   let duplicates = 0;
-  for (const p of expanded) {
-    const key = p.toLowerCase();
+  for (const e of entries) {
+    const key = normPath(e.path);
     if (taken.has(key)) { duplicates++; continue; }
     taken.add(key);
-    const item = createItem(p);
+    const item = createItem(e.path, e);
     queue.push(item);
     fresh.push(item);
+    // Ajouté pendant une conversion : fait partie de la session en cours.
+    if (runState === 'running') runIds.add(item.id);
   }
-  if (duplicates) toast(`${plural(duplicates, 'fichier était déjà', 'fichiers étaient déjà')} dans la file.`, 'info');
+  if (duplicates && !quietDuplicates) toast(`${plural(duplicates, 'fichier était déjà', 'fichiers étaient déjà')} dans la file.`, 'info');
   renderQueue();
 
   await runLimited(fresh, 4, prepareItem);
-  if (autoStart && fresh.length) startQueue({ quiet: true });
+  if (autoStart && fresh.length) startItems(fresh);
   return fresh;
+}
+
+const normPath = (p) => String(p).replace(/\//g, '\\').toLowerCase();
+
+/** Ajoute des fichiers ; ceux déjà dans la file sont renvoyés tels quels (pour les ouvrir dans Couper). */
+export async function addFilesOrExisting(paths) {
+  const fresh = await addFiles(paths);
+  if (fresh.length) return fresh;
+  return queue.filter((i) => paths.some((p) => samePath(i.path, p)));
 }
 
 async function prepareItem(item) {
@@ -156,8 +227,26 @@ async function planItem(item) {
 }
 
 function replanPending() {
-  for (const it of queue) if (it.state === 'pending') planItem(it);
+  // plan_job relit le fichier (ffprobe) : pas plus de 3 à la fois.
+  return runLimited(queue.filter((it) => it.state === 'pending'), 3, planItem);
 }
+
+/**
+ * FFmpeg vient d'apparaître (installé depuis l'accueil) : relance l'analyse des fichiers
+ * qui avaient échoué faute de FFmpeg, et le calcul des méthodes indisponibles.
+ */
+function recoverAfterFfmpeg() {
+  const unread = queue.filter((i) => i.state === 'error' && !i.info);
+  const unplanned = queue.filter((i) => i.state === 'pending' && !i.plan && i.planError);
+  if (!unread.length && !unplanned.length) return;
+  for (const i of unread) { resetItem(i); updateRow(i); }
+  scheduleRefresh();
+  runLimited(unread, 4, prepareItem);
+  runLimited(unplanned, 3, planItem);
+}
+
+/** Une conversion (en cours ou en pause) est active dans la file. */
+export const hasActiveJobs = () => queue.some(isActive);
 
 export async function openFilesDialog() {
   const paths = await pickFiles({ multiple: true, title: 'Ajouter des vidéos' });
@@ -168,11 +257,32 @@ export async function openFilesDialog() {
 
 /* ================================================================ Exécution */
 
-export function startQueue({ quiet = false } = {}) {
+function ffmpegMissing() {
   if (system.info && system.info.ffmpegFound === false) {
     toast('FFmpeg est introuvable : impossible de convertir.', 'error');
-    return;
+    return true;
   }
+  return false;
+}
+
+function beginRun() {
+  runIds.clear();
+  for (const k of Object.keys(samples)) samples[k] = [];
+  runState = 'running';
+}
+
+/** Lance seulement ces éléments (clic droit, reprise) sans toucher aux autres en attente. */
+function startItems(items) {
+  if (ffmpegMissing()) return;
+  if (runState === 'idle') beginRun();
+  if (runState === 'running') items.forEach(startItem);
+  // En pause : ils partiront à la reprise.
+  else items.forEach((i) => runIds.add(i.id));
+  checkFinished();
+}
+
+export function startQueue({ quiet = false } = {}) {
+  if (ffmpegMissing()) return;
   if (runState === 'paused') {
     if (!quiet) resumeQueue();
     return;
@@ -187,9 +297,7 @@ export function startQueue({ quiet = false } = {}) {
     if (!quiet) toast(queue.length ? 'Tout est déjà converti. Ajoute d\'autres fichiers.' : 'Ajoute des fichiers à convertir.', 'info');
     return;
   }
-  runIds.clear();
-  for (const k of Object.keys(samples)) samples[k] = [];
-  runState = 'running';
+  beginRun();
   pending.forEach(startItem);
   for (const it of queue) if (it.state === 'probing') runIds.add(it.id);
   refreshAll();
@@ -205,22 +313,18 @@ function startItem(item) {
     checkFinished();
     return;
   }
+  const opts = itemOpts(item);
   Object.assign(item, {
     state: 'running', pct: 0, speed: 0, eta: null, started: false, cancelling: false,
-    error: null, result: null, startedAt: performance.now(), runFormat: settings.format,
+    error: null, result: null, startedAt: performance.now(), runFormat: opts.format,
   });
   updateRow(item);
 
-  invoke('start_job', { id: item.id, path: item.path, opts: itemOpts(item) })
+  invoke('start_job', { id: item.id, path: item.path, opts })
     .then((res) => {
-      const r = res || {};
       item.state = 'done';
       item.pct = 100;
-      item.result = {
-        outPath: r.outPath || (item.plan && item.plan.outPath) || '',
-        seconds: Number.isFinite(r.seconds) ? r.seconds : (performance.now() - item.startedAt) / 1000,
-        bytes: Number.isFinite(r.bytes) ? r.bytes : null,
-      };
+      item.result = jobResult(res, item.plan && item.plan.outPath, item.startedAt);
       if (item.result.outPath) {
         addHistory({
           outPath: item.result.outPath,
@@ -251,7 +355,8 @@ function startItem(item) {
 
 function checkFinished() {
   if (runState !== 'idle') {
-    const busy = queue.some((i) => isActive(i) || (runState === 'running' && isWaiting(i)));
+    // Seuls les éléments de cette session gardent la conversion ouverte (pas les autres en attente).
+    const busy = queue.some((i) => isActive(i) || (runState === 'running' && isWaiting(i) && runIds.has(i.id)));
     if (!busy) {
       runState = 'idle';
       const ran = queue.filter((i) => runIds.has(i.id));
@@ -270,14 +375,21 @@ export async function pauseQueue() {
   const running = queue.filter((i) => i.state === 'running');
   running.forEach((i) => { i.state = 'paused'; i.speed = 0; updateRow(i); });
   refreshAll();
+  const failed = [];
   await Promise.all(running.map(async (i) => {
     try {
       await invoke('pause_job', { id: i.id });
     } catch (e) {
-      if (i.state === 'paused') { i.state = 'running'; updateRow(i); }
+      failed.push(i);
       toast(`Pause impossible pour ${i.name} : ${errorText(e)}`, 'error');
     }
   }));
+  // Pause partielle : on reprend tout plutôt que d'afficher « En pause » pendant qu'une conversion tourne.
+  if (failed.length && runState === 'paused') {
+    for (const i of failed) if (i.state === 'paused') { i.state = 'running'; updateRow(i); }
+    await resumeQueue();
+    return;
+  }
   refreshAll();
 }
 
@@ -349,6 +461,7 @@ function resetItem(item) {
 function retryItem(item) {
   if (item.state !== 'error' && item.state !== 'cancelled') return;
   resetItem(item);
+  if (runState === 'running') runIds.add(item.id);
   updateRow(item);
   scheduleRefresh();
   if (item.state === 'probing') {
@@ -375,6 +488,7 @@ export function applyEdits(item, { trim, crop }) {
   item.trim = trim || null;
   item.crop = crop || null;
   if (item.state !== 'pending') resetItem(item);
+  if (runState === 'running') runIds.add(item.id);
   updateRow(item);
   planItem(item).then(() => {
     if (runState === 'running' && item.state === 'pending') startItem(item);
@@ -390,13 +504,11 @@ export function onProgress(p) {
   const item = queue.find((i) => i.id === p.id);
   if (!item) return false;
   if (!isActive(item)) return true;
-  const pct = Number(p.pct);
-  const speed = Number(p.speed);
-  const eta = p.etaSeconds == null ? null : Number(p.etaSeconds);
+  const { pct, speed, eta } = readProgress(p);
   item.started = true;
-  if (Number.isFinite(pct)) item.pct = Math.min(100, Math.max(0, pct));
-  if (item.state === 'running') item.speed = Number.isFinite(speed) && speed > 0 ? speed : 0;
-  item.eta = Number.isFinite(eta) && eta >= 0 ? eta : null;
+  if (pct != null) item.pct = pct;
+  if (item.state === 'running') item.speed = speed;
+  item.eta = eta;
   dirty.add(item);
   scheduleRefresh();
   return true;
@@ -428,7 +540,7 @@ function outFormat(item) {
     const ext = extname(item.result.outPath);
     if (ext) return ext;
   }
-  return item.runFormat || settings.format;
+  return item.runFormat || itemOpts(item).format;
 }
 
 function planLabel(item) {
@@ -445,7 +557,6 @@ function badgeFor(item) {
   return { label: '…', cls: 'badge-wait' };
 }
 
-const fmtSpeed = (x) => fmtNumber(x, x >= 10 ? 0 : 1);
 
 function statusFor(item) {
   switch (item.state) {
@@ -518,10 +629,7 @@ function actionsFor(item) {
         type: 'button',
         class: 'text-btn',
         title: `Afficher le fichier converti dans l'Explorateur`,
-        onclick: () => {
-          const p = item.result && item.result.outPath;
-          if (p) tryInvoke('reveal', { path: p }, { context: 'Impossible d\'afficher le fichier' });
-        },
+        onclick: () => reveal(item.result && item.result.outPath),
       }, 'Afficher'));
       break;
     case 'error':
@@ -776,8 +884,8 @@ function sampleTick() {
 
 /* =================================================================== En-tête */
 
-const PLAY_D = 'M7 4v16l13-8z';
-const PAUSE_D = 'M6 5h4v14H6zM14 5h4v14h-4z';
+const PLAY_D = ICONS.play;
+const PAUSE_D = ICONS.pause;
 
 function refreshHeader() {
   const scope = statScope();
@@ -926,11 +1034,12 @@ export function initQueue() {
   $('#queue-add').addEventListener('click', openFilesDialog);
   $('#queue-empty-add').addEventListener('click', openFilesDialog);
 
-  on('settings-changed', () => {
+  on('settings-changed', (keys) => {
     refreshOptions();
-    replanPending();
+    if (keys.some((k) => PLAN_KEYS.includes(k))) replanPending();
     refreshAll();
   });
+  on('system-info', (info) => { if (info && info.ffmpegFound) recoverAfterFfmpeg(); });
 
   setInterval(sampleTick, 1000);
   renderQueue();

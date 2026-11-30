@@ -1,35 +1,47 @@
 // Historique des conversions terminées (session + localStorage).
 
-import { h, $, loadJSON, saveJSON, fmtBytes, fmtDuration, fmtDate, plural, basename, extname, tryInvoke, setText } from './util.js';
+import { h, $, loadJSON, saveJSON, fmtBytes, fmtDuration, fmtDate, plural, basename, extname, reveal, setText } from './util.js';
 import { METHOD_BADGES } from './state.js';
 
 const KEY = 'remux.history.v1';
 const MAX_ENTRIES = 300;
 
-let entries = sanitize(loadJSON(KEY, []));
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
+const str = (v) => (typeof v === 'string' ? v : '');
+const methodOf = (m) => (typeof m === 'string' && Object.hasOwn(METHOD_BADGES, m) ? m : null);
+
+/** Valide chaque champ : localStorage peut contenir n'importe quoi (ancienne version, édition manuelle). */
+function sanitizeEntry(e) {
+  if (!e || typeof e !== 'object' || typeof e.outPath !== 'string' || !e.outPath) return null;
+  return {
+    outPath: e.outPath,
+    name: str(e.name) || basename(e.outPath),
+    srcName: str(e.srcName),
+    format: str(e.format) || (extname(e.outPath) || '').toUpperCase(),
+    method: methodOf(e.method),
+    seconds: num(e.seconds),
+    bytes: num(e.bytes),
+    kind: e.kind === 'merge' ? 'merge' : 'convert',
+    date: num(e.date),
+  };
+}
 
 function sanitize(raw) {
   if (!Array.isArray(raw)) return [];
-  return raw.filter((e) => e && typeof e === 'object' && typeof e.outPath === 'string').slice(0, MAX_ENTRIES);
+  return raw.map(sanitizeEntry).filter(Boolean).slice(0, MAX_ENTRIES);
 }
+
+// Après les définitions ci-dessus (const : pas de hissage).
+let entries = sanitize(loadJSON(KEY, []));
 
 /**
  * Ajoute une conversion terminée.
  * @param {{outPath:string, srcName?:string, method?:string|null, seconds?:number, bytes?:number, kind?:'convert'|'merge'}} e
  */
 export function addHistory(e) {
-  if (!e || !e.outPath) return;
-  entries.unshift({
-    outPath: e.outPath,
-    name: basename(e.outPath),
-    srcName: e.srcName || '',
-    format: (extname(e.outPath) || '').toUpperCase(),
-    method: e.method || null,
-    seconds: Number.isFinite(e.seconds) ? e.seconds : null,
-    bytes: Number.isFinite(e.bytes) ? e.bytes : null,
-    kind: e.kind || 'convert',
-    date: Date.now(),
-  });
+  const entry = sanitizeEntry({ ...e, name: null, format: null, date: Date.now() });
+  if (!entry) return;
+  entries.unshift(entry);
   if (entries.length > MAX_ENTRIES) entries.length = MAX_ENTRIES;
   saveJSON(KEY, entries);
   renderHistory();
@@ -59,7 +71,7 @@ export function renderHistory() {
 }
 
 function rowFor(e) {
-  const m = METHOD_BADGES[e.method];
+  const m = methodOf(e.method) ? METHOD_BADGES[e.method] : null;
   const badge = m
     ? h('span', { class: `badge ${m.cls}`, text: m.label })
     : h('span', { class: 'badge badge-cpu', text: '–' });
@@ -75,13 +87,13 @@ function rowFor(e) {
     h('div', null, badge),
     h('span', { class: 'h-num', text: e.seconds != null ? fmtDuration(e.seconds) : '–', title: 'Temps de conversion' }),
     h('span', { class: 'h-num', text: e.bytes != null ? fmtBytes(e.bytes) : '–' }),
-    h('span', { class: 'h-date', text: fmtDate(e.date) }),
+    h('span', { class: 'h-date', text: e.date ? fmtDate(e.date) : '–' }),
     h('div', { class: 'h-actions' },
       h('button', {
         type: 'button',
         class: 'text-btn',
         title: `Afficher ${e.name} dans l'Explorateur`,
-        onclick: () => tryInvoke('reveal', { path: e.outPath }, { context: 'Impossible d\'afficher le fichier' }),
+        onclick: () => reveal(e.outPath),
       }, 'Afficher')),
   );
 }
